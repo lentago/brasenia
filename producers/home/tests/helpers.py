@@ -22,10 +22,16 @@ def forecast(kind):
 
 
 class FakeHA:
-    """Answers /api/states and weather.get_forecasts from the fixtures; records every call."""
+    """Answers /api/states, weather.get_forecasts and todo.get_items from the fixtures; records every call."""
 
-    def __init__(self, states_doc=None, token=TOKEN):
+    def __init__(self, states_doc=None, token=TOKEN, todo=None):
         self.states = states() if states_doc is None else states_doc
+        # todo: (entity_id, friendly name, items) for a shopping list, or None for no list
+        self.todo = todo
+        if todo:
+            self.states = self.states + [{"entity_id": todo[0], "state": str(len(todo[2])),
+                                          "attributes": {"friendly_name": todo[1]}}]
+        self.todo_status = 200
         self.token = token
         self.calls = []
         self.down = False
@@ -44,10 +50,19 @@ class FakeHA:
                 return self.forecast_status, b"{}"
             kind = json.loads(body)["type"]
             return 200, json.dumps(load("%s.json" % kind)).encode("utf-8")
+        if method == "POST" and "/api/services/todo/get_items?return_response" in url and self.todo:
+            if self.todo_status != 200:
+                return self.todo_status, b"{}"
+            entity_id = json.loads(body)["entity_id"]
+            return 200, json.dumps({"changed_states": [], "service_response": {
+                entity_id: {"items": self.todo[2]}}}).encode("utf-8")
         return 404, b"{}"
 
     def forecast_calls(self):
-        return [c for c in self.calls if c[0] == "POST"]
+        return [c for c in self.calls if c[0] == "POST" and "/weather/" in c[1]]
+
+    def todo_calls(self):
+        return [c for c in self.calls if c[0] == "POST" and "/todo/" in c[1]]
 
 
 class Clock:

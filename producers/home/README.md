@@ -1,16 +1,17 @@
-# home producer (Home Assistant → the home and weather panes)
+# home producer (Home Assistant → the home, weather and shopping panes)
 
 **What you're about to do:** run a small stdlib-only Python process (3.11+)
-that reads Home Assistant's REST API and keeps two resting panes on the
+that reads Home Assistant's REST API and keeps three resting panes on the
 viewport bus: `<webroot>/viewport/panes/home/` (alarm, people, climate, doors
-and windows, locks, water) and `<webroot>/viewport/panes/weather/` (now, the
-next day by the hour, the coming days).
+and windows, locks, water), `<webroot>/viewport/panes/weather/` (now, the
+next day by the hour, the coming days) and `<webroot>/viewport/panes/shopping/`
+(what is still to buy on the household's shopping list).
 
-**Why bother:** these are two of the positions on the resting-pane ladder
+**Why bother:** these are three of the positions on the resting-pane ladder
 ([#86](https://github.com/lentago/brasenia/issues/86)) that the Roku remote's
 Left/Right picks the household's default from
 ([ADR-0013](../../docs/adr/0013-the-remote-sets-the-default-resting-pane.md)).
-Both are `class: ambient`, so anything urgent still takes the screen. The
+All three are `class: ambient`, so anything urgent still takes the screen. The
 compositor decides whether they show; this process only puts them on the bus.
 
 **Time:** a minute to render the fixtures (below). Running it for real on
@@ -20,8 +21,8 @@ as a systemd credential. This repo doesn't deploy it.
 ## The token
 
 Home Assistant answers only with a long-lived access token, and it has no
-read-only role. The producer makes two read calls (`GET /api/states` and the
-answer-only `weather.get_forecasts`), and the token never appears in a log or
+read-only role. The producer makes only read calls (`GET /api/states` and the
+answer-only `weather.get_forecasts` and `todo.get_items`), and the token never appears in a log or
 on a page. [ADR-0014](../../docs/adr/0014-home-and-fleet-feed-resting-panes.md)
 records why pub holds it. To make one:
 
@@ -77,13 +78,15 @@ python3 -m home_producer --once --webroot "$W" --ha-url http://homeassistant.lan
 
 Options: `--ha-url` (default `http://homeassistant.lan:8123`), `--token-file`
 (default `$CREDENTIALS_DIRECTORY/ha-token` under systemd), `--weather` (the
-weather entity; default the first `weather.*` by id), `--hide ENTITY_ID`
+weather entity; default the first `weather.*` by id), `--shopping` (the `todo`
+list for the shopping pane; default `todo.alexa_shopping_list`, the Alexa list
+from the Alexa Devices integration; an empty value turns the pane off), `--hide ENTITY_ID`
 (repeatable: keep an entity off the home pane), `--tz` (default
 `America/New_York`), `--interval` (default 60 s), `--once`, `--now`.
 
 ## How you know it worked
 
-- `panes/home/` and `panes/weather/` each hold `pane.html` and
+- `panes/home/`, `panes/weather/` and `panes/shopping/` each hold `pane.html` and
   `manifest.json`, and no `.partial` files. Each manifest reads
   `class: ambient`, `ttl_minutes: 10`, `dwell_s: 60`,
   `author: home-producer@pub`, `origin: operator`.
@@ -91,7 +94,10 @@ weather entity; default the first `weather.*` by id), `--hide ENTITY_ID`
   Climate and Water; Doors & windows, open ones first, in amber) and a header
   summary such as "2 open · 1 of 3 home". `weather.html` shows the big
   temperature on the left, a temperature line over eight three-hour columns,
-  and the coming days. Each page's bottom-right corner is empty, kept clear
+  and the coming days. `shopping.html` lists the open items in large type, in
+the list's order, in as many columns (up to three) as the list fills, and a
+header count such as "3 items"; a longer list ends in "+N more", and an empty
+one says so. Each page's bottom-right corner is empty, kept clear
   for the clock.
 - The tests pass: `python3 -m unittest discover -s tests`.
 
@@ -110,7 +116,12 @@ Each cycle (every 60 s):
    binary sensors and garage/door/gate/window covers, and moisture sensors.
    Each column's height is shared among its cards, so a long list ends in
    "+N more" instead of pushing the others off.
-4. Writes the weather pane from the weather entity and its hourly and daily
+4. Writes the shopping pane from `todo.get_items` on the shopping list,
+   open (`needs_action`) items only. The Alexa Devices integration gets list
+   changes pushed by Amazon, so an item added by voice is on the pane within
+   one cycle. No such list entity: no pane. A failed read changes nothing, and
+   the pane leaves at its TTL rather than show an old list.
+5. Writes the weather pane from the weather entity and its hourly and daily
    forecasts. Forecasts are fetched every 10 minutes, and a failed fetch
    keeps the last good one for up to 3 hours.
 
