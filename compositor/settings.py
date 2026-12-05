@@ -18,6 +18,10 @@ standing slot (#97, ADR-0018): a web page kept on the bus as a resting link
 pane. Its value is a JSON object, ``{"title", "url"}`` plus any of the link
 pane display fields, and ``undo`` removes the slot. The links producer reads
 the validated slots back from ``viewport/rubric.json``.
+
+A ``hide.<pane-id>`` setting hides a produced pane (ADR-0024): while it is
+set to ``1`` the compositor leaves that pane out of the ranking, whatever
+produces it, and ``undo`` shows it again. An ``alert`` pane is never hidden.
 """
 
 import json
@@ -50,6 +54,20 @@ SPEC["default.pane"] = (
 
 LINK_PREFIX = "link."
 MAX_TITLE = 120
+
+
+HIDE_PREFIX = "hide."
+
+
+def is_hide(key):
+    """A hidden-pane setting: ``hide.`` and a valid pane id."""
+    return (isinstance(key, str) and key.startswith(HIDE_PREFIX)
+            and bool(rubric.PANE_ID.match(key[len(HIDE_PREFIX):])))
+
+
+def hidden(eff):
+    """The ids of the panes the household has hidden."""
+    return frozenset(k[len(HIDE_PREFIX):] for k, v in eff.items() if is_hide(k) and v)
 
 
 def is_link(key):
@@ -92,6 +110,10 @@ def parse_value(key, text):
     """The validated value of ``text`` for ``key``; ValueError with a reason."""
     if is_link(key):
         return parse_link(text)
+    if is_hide(key):
+        if not isinstance(text, str) or text.strip() != "1":
+            raise ValueError("a hidden pane is set to 1; undo shows it again")
+        return True
     if key == "default.pane":
         if not isinstance(text, str) or not rubric.PANE_ID.match(text.strip()):
             raise ValueError("not a pane id: %r" % (text,))
@@ -129,7 +151,7 @@ def load(path):
         key, action = rec.get("id"), rec.get("action")
         entry = {"ts": rec.get("ts"), "key": key, "action": action, "value": None,
                  "client": rec.get("client"), "error": None}
-        if key not in SPEC and not is_link(key):
+        if key not in SPEC and not is_link(key) and not is_hide(key):
             entry["error"] = "unknown setting"
         elif action == "undo":
             overrides.pop(key, None)

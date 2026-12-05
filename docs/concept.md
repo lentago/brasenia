@@ -204,6 +204,12 @@ and the others wait. With no default, the first resting pane by id shows. It onl
 `attention` and `alert` panes still take over when they appear, and the
 default returns after them.
 
+**Hidden panes** (`hide.<pane-id>`,
+[ADR-0024](adr/0024-the-household-can-hide-a-produced-pane.md)). The configurator
+lists every pane on the bus with a Hide or Show button. A hidden pane is left
+out of the ranking and the line-up (`undo` shows it again); its producer is
+untouched. An `alert` pane is never hidden.
+
 **Standing slots** (`link.<pane-id>`, #97,
 [ADR-0018](adr/0018-standing-slots-are-household-settings.md)). The household
 can keep any web page on the wall as a resting pane, from the configurator's

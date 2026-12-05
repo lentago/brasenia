@@ -39,3 +39,4 @@ decision was made, not reconstructed.
 | [0021](0021-a-public-read-only-github-token-on-pub.md) | The PRs and focus producers share a public-read-only GitHub token on pub, with a 90-day expiry and a fifth of the hour's budget (amends 0014) | 2026-11-04 |
 | [0022](0022-a-new-pane-is-renamed-into-the-bus-whole.md) | A new pane is built in `staging/` and renamed into `panes/` whole, so only one writer can create it; it leaves the same way (amends 0004) | 2026-11-04 |
 | [0023](0023-the-family-panes-fit-their-text-to-the-band.md) | The family panes wrap instead of cutting text and fit their type to the band, down to a 20 px floor (amends 0019 for `family-today` and `family-week`) | 2026-11-05 |
+| [0024](0024-the-household-can-hide-a-produced-pane.md) | The household can hide a produced pane from the configurator; alerts are never hidden (builds on 0011, 0018) | 2026-12-04 |

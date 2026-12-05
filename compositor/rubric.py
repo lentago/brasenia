@@ -235,7 +235,13 @@ def _parse_entry(entry, priority):
     return pane
 
 
-def _candidate(entry, now, priority=None, link_panes=False):
+def is_hidden(pane, hidden):
+    """Whether the household's hidden set takes ``pane`` off the wall
+    (ADR-0024). An ``alert`` pane is never hidden."""
+    return bool(hidden) and pane["id"] in hidden and pane["class"] != "alert"
+
+
+def _candidate(entry, now, priority=None, link_panes=False, hidden=None):
     """Return ``(pane, skip_reason)`` for one scanned pane directory.
 
     ``pane`` is the parsed pane when it is live. ``skip_reason`` is set only
@@ -252,6 +258,8 @@ def _candidate(entry, now, priority=None, link_panes=False):
     except Malformed as exc:
         return None, str(exc)
     if pane["expires"] <= now:
+        return None, None
+    if is_hidden(pane, hidden):
         return None, None
     if pane["source"] is not None and not link_panes:
         return None, LINK_PANES_OFF
@@ -350,7 +358,7 @@ def _same(a, b):
 
 def decide(panes, now, state, brief_present=True, url_base="http://pub.lan",
            priority=None, briefing_title=BRIEFING_TITLE,
-           default_pane=None, link_panes=False, brief_rev=None):
+           default_pane=None, link_panes=False, brief_rev=None, hidden=None):
     """Rank the bus and return ``(pointer, state)``.
 
     ``panes`` is a list of scanned pane directories, each a dict with ``id``
@@ -367,7 +375,9 @@ def decide(panes, now, state, brief_present=True, url_base="http://pub.lan",
     pane: when it is live and ``ambient`` it ranks first in its rung. Link
     panes (a manifest ``source``) are skipped unless ``link_panes``.
     ``brief_rev`` is the briefing page's revision, carried in the pointer when
-    the briefing is shown.
+    the briefing is shown. ``hidden`` is a set of pane ids the household has
+    hidden (ADR-0024); they are left out of the ranking, ``alert`` panes
+    excepted.
 
     The pointer's ``rev`` is the shown pane's revision, so a change of content
     is a new decision; a renewal that only moves ``expires_at`` is not (#96).
@@ -380,7 +390,7 @@ def decide(panes, now, state, brief_present=True, url_base="http://pub.lan",
     url_base = url_base.rstrip("/")
     live, skipped = [], {}
     for entry in panes:
-        pane, reason = _candidate(entry, now, priority, link_panes)
+        pane, reason = _candidate(entry, now, priority, link_panes, hidden)
         if pane is not None:
             live.append(pane)
         elif reason is not None:
@@ -451,12 +461,12 @@ def pane_url(pane, url_base):
 
 
 # explain() statuses, in the order the board lists them.
-STATUSES = ("showing", "outranked", "off", "expired", "writing",
+STATUSES = ("showing", "outranked", "hidden", "off", "expired", "writing",
             "malformed", "invalid")
 
 
 def explain(panes, now, pointer, priority=None, default_pane=None,
-            link_panes=False, arrivals=None):
+            link_panes=False, arrivals=None, hidden=None):
     """Say what happened to every scanned pane directory under ``pointer``.
 
     Returns one dict per entry, live panes first in rank order: the parsed
@@ -488,6 +498,9 @@ def explain(panes, now, pointer, priority=None, default_pane=None,
         if pane["expires"] <= now:
             rest.append(dict(pane, status="expired",
                              reason="expired at " + iso(pane["expires"])))
+            continue
+        if is_hidden(pane, hidden):
+            rest.append(dict(pane, status="hidden", reason="hidden in the configurator"))
             continue
         if pane["source"] is not None and not link_panes:
             rest.append(dict(pane, status="off", reason=LINK_PANES_OFF))

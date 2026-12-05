@@ -7,6 +7,10 @@ and on Save posts one pub-signals signal per change to ``/api/signals/rubric``:
 or put back to its default. The compositor reads the log back, validates it
 and applies it (ADR-0011); this page never decides anything itself.
 
+A "Panes on the bus" section lists every pane the compositor can see with a
+Hide or Show button (``hide.<pane-id>`` settings, ADR-0024): ``set`` with
+``1`` hides a pane, ``undo`` shows it again. An alert pane has no button.
+
 Below them it lists the standing slots (``link.<pane-id>`` settings, #97,
 ADR-0018) with a Remove button each (``undo``), and a form that adds one
 (``set``, with the slot as a JSON object in ``label``).
@@ -100,6 +104,13 @@ document.getElementById("reset").addEventListener("click", () => {
   apply(OVERRIDDEN.map((id) => ({id: id, action: "undo"})));
 });
 
+const paneStatus = document.getElementById("pane-status");
+for (const b of document.querySelectorAll("button.pane-toggle")) {
+  b.addEventListener("click", () => apply([b.dataset.hide === "1"
+    ? {id: "hide." + b.dataset.id, action: "set", label: "1"}
+    : {id: "hide." + b.dataset.id, action: "undo"}], paneStatus));
+}
+
 const slotStatus = document.getElementById("slot-status");
 for (const b of document.querySelectorAll("button.remove")) {
   b.addEventListener("click", () => apply([{id: b.dataset.id, action: "undo"}], slotStatus));
@@ -125,12 +136,14 @@ document.getElementById("slot-form").addEventListener("submit", (ev) => {
 MAX_LABEL = 500   # pub-signals' limit on a label
 
 
-def render(eff, overrides, url_base="http://pub.lan", resting=(), link_panes=False):
+def render(eff, overrides, url_base="http://pub.lan", resting=(), link_panes=False, panes=()):
     """Return ``(html, key)``; the key changes only when the page's content does.
 
     ``resting`` lists the live ambient panes as ``(id, title)``, the choices
     for the default resting pane. ``link_panes`` says whether the compositor
-    shows link panes, for the standing slots' note."""
+    shows link panes, for the standing slots' note. ``panes`` lists the panes
+    on the bus as dicts with ``id``, ``title``, ``class`` and ``status``, for
+    the hide and show buttons."""
     e = html.escape
     base = url_base.rstrip("/")
     defaults = settings.defaults()
@@ -167,13 +180,15 @@ Leave a field empty, or put its default back, to drop the override.</p></header>
 <p class="muted">Resetting leaves the standing slots below; remove those one by one.</p>
 </form>
 <div id="status" class="muted"></div>
+%(panes)s
 %(slots)s
 <h2>How this works</h2>
 <p class="muted">Each change is a line in <a href="%(base)s/signals/rubric.jsonl">signals/rubric.jsonl</a> on the
 share, recorded by pub-signals with the time and the address it came from. The compositor applies the latest
 valid line per setting and writes the result to <a href="%(base)s/viewport/rubric.json">viewport/rubric.json</a>.
 A value it rejects shows under "Recent changes" on the rubric board and changes nothing.</p>""" % {
-        "base": e(base), "fields": "\n".join(fields), "slots": _slots(eff, link_panes)}
+        "base": e(base), "fields": "\n".join(fields), "panes": _panes(eff, panes),
+        "slots": _slots(eff, link_panes)}
     key = hashlib.sha1((body + script).encode("utf-8")).hexdigest()
     page = """<!doctype html>
 <!-- configure:%(key)s -->
@@ -206,6 +221,40 @@ def _pane_field(key, label, help_text, current, overridden, resting):
     return ('<div class="field%s"><label for="%s">%s</label><select id="%s" name="%s">%s</select>'
             '<div class="help">%s <span class="default">Default: none.</span></div></div>'
             % (" overridden" if overridden else "", e(key), e(label), e(key), e(key), options, e(help_text)))
+
+
+def _panes(eff, panes):
+    """Every pane on the bus with a Hide or Show button (ADR-0024). A pane
+    hidden earlier that is no longer on the bus stays listed, so it can be
+    shown again."""
+    e = html.escape
+    hidden = settings.hidden(eff)
+    rows, seen = [], set()
+    for p in panes:
+        seen.add(p["id"])
+        is_hidden = p["status"] == "hidden"
+        if p["class"] == "alert":
+            action = '<span class="muted">alerts always show</span>'
+        else:
+            action = ('<button type="button" class="%s pane-toggle" data-id="%s" data-hide="%d">%s</button>'
+                      % ("" if is_hidden else "secondary", e(p["id"]), 0 if is_hidden else 1,
+                         "Show" if is_hidden else "Hide"))
+        rows.append("<tr><td><code>%s</code></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                    % (e(p["id"]), e(p["title"]), e(p["class"]),
+                       "hidden" if is_hidden else e(p["status"]), action))
+    for pane_id in sorted(hidden - seen):
+        rows.append('<tr><td><code>%s</code></td><td class="muted">not on the bus now</td><td></td>'
+                    '<td>hidden</td><td><button type="button" class="pane-toggle" data-id="%s" data-hide="0">'
+                    'Show</button></td></tr>' % (e(pane_id), e(pane_id)))
+    table = ('<table class="slots"><thead><tr><th>pane</th><th>title</th><th>class</th><th>now</th><th></th>'
+             '</tr></thead><tbody>%s</tbody></table>' % "".join(rows)) if rows else \
+        '<p class="muted">No live panes on the bus.</p>'
+    return """<h2>Panes on the bus</h2>
+<p class="muted">Hide a pane to keep it off the wall; its producer keeps running and the pane stays
+hidden until you show it. Hiding also drops it from the remote's Left/Right. To add a web page as a pane,
+use a standing slot below.</p>
+%s
+<div id="pane-status" class="muted"></div>""" % table
 
 
 def _slots(eff, link_panes):
