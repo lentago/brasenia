@@ -253,7 +253,7 @@ class StandingSlots(unittest.TestCase):
         current = re.search(r"const CURRENT = (\{.*?\}), DEFAULTS", page).group(1)
         self.assertNotIn("hide.", current)
         page, _ = configure.render(settings.effective({"hide.old": True}), {"hide.old": True})
-        self.assertIn("not on the bus now", page)
+        self.assertIn("not live now", page)
 
 
 if __name__ == "__main__":

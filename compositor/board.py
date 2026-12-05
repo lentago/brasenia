@@ -296,7 +296,7 @@ def _settings(view, now, tz, url_base):
     hid = settings.hidden(eff)
     out = ['<p class="muted">%s%s%s <a href="%s/viewport/configure.html">Change them</a>.</p>'
            % ("%d override%s in force." % (len(fixed), "" if len(fixed) == 1 else "s")
-              if fixed else "Every setting is at its default.",
+              if fixed else "No setting is overridden.",
               " %d standing slot%s." % (slots, "" if slots == 1 else "s") if slots else "",
               " %d hidden pane%s." % (len(hid), "" if len(hid) == 1 else "s") if hid else "",
               e(url_base)),

@@ -25,8 +25,11 @@ the wall, and bring it back, from the configurator.
 - **An `alert` pane is never hidden.** A hide setting outlives the pane
   that prompted it, and a standing suppression of an id must not silence a
   later alert that reuses it.
-- **The configurator lists every pane on the bus** with a Hide or Show
-  button, and keeps a hidden pane that has left the bus listed so it can be
+- **Only `alert` is exempt.** An `attention` pane can be hidden: it is
+  household information, not a safety signal, and a household that finds one
+  noisy should be able to quiet it. Show reverses it.
+- **The configurator lists every live pane** with a Hide or Show
+  button, and keeps a hidden pane that is no longer live listed so it can be
   shown. Adding a page remains the standing-slots form.
 
 ## Consequences

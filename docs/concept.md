@@ -206,7 +206,7 @@ default returns after them.
 
 **Hidden panes** (`hide.<pane-id>`,
 [ADR-0024](adr/0024-the-household-can-hide-a-produced-pane.md)). The configurator
-lists every pane on the bus with a Hide or Show button. A hidden pane is left
+lists every live pane with a Hide or Show button. A hidden pane is left
 out of the ranking and the line-up (`undo` shows it again); its producer is
 untouched. An `alert` pane is never hidden.
 

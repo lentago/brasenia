@@ -177,7 +177,7 @@ Leave a field empty, or put its default back, to drop the override.</p></header>
 %(fields)s
 <div class="buttons"><button type="submit">Save</button>
 <button type="button" id="reset" class="secondary">Reset every setting to its default</button></div>
-<p class="muted">Resetting leaves the standing slots below; remove those one by one.</p>
+<p class="muted">Resetting leaves hidden panes and the standing slots below; show or remove those one by one.</p>
 </form>
 <div id="status" class="muted"></div>
 %(panes)s
@@ -224,8 +224,8 @@ def _pane_field(key, label, help_text, current, overridden, resting):
 
 
 def _panes(eff, panes):
-    """Every pane on the bus with a Hide or Show button (ADR-0024). A pane
-    hidden earlier that is no longer on the bus stays listed, so it can be
+    """Every live pane with a Hide or Show button (ADR-0024). A pane
+    hidden earlier that is no longer live stays listed, so it can be
     shown again."""
     e = html.escape
     hidden = settings.hidden(eff)
@@ -243,7 +243,7 @@ def _panes(eff, panes):
                     % (e(p["id"]), e(p["title"]), e(p["class"]),
                        "hidden" if is_hidden else e(p["status"]), action))
     for pane_id in sorted(hidden - seen):
-        rows.append('<tr><td><code>%s</code></td><td class="muted">not on the bus now</td><td></td>'
+        rows.append('<tr><td><code>%s</code></td><td class="muted">not live now</td><td></td>'
                     '<td>hidden</td><td><button type="button" class="pane-toggle" data-id="%s" data-hide="0">'
                     'Show</button></td></tr>' % (e(pane_id), e(pane_id)))
     table = ('<table class="slots"><thead><tr><th>pane</th><th>title</th><th>class</th><th>now</th><th></th>'
