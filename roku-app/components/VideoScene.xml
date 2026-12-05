@@ -47,6 +47,14 @@
         m.lineup.url = host() + "/peek/index.json"
         m.lineup.control = "run"
 
+        ' The homework checklist (ADR-0025): OK opens it over the video when
+        ' a homework pane is in the line-up. It holds the remote until Back,
+        ' then hands it back to the scene.
+        m.checklist = m.top.findNode("checklist")
+        m.checklist.itemsUrl = pub() + "/viewport/panes/homework/items.json"
+        m.checklist.signalUrl = pub() + "/api/signals/homework"
+        m.checklist.observeField("closed", "onChecklistClosed")
+
         startPlayback()
         ' The scene, not the Video node, takes the remote: a focused Video
         ' answers OK, Play and the arrows with trick play on a live stream.
@@ -116,6 +124,9 @@
             return true
         else if key = "right" then
             chooseDefault(1)
+            return true
+        else if key = "OK" then
+            openChecklist()
             return true
         else if key = "back" then
             ' Back closes a peek (dropping a default not yet saved) and
@@ -282,6 +293,21 @@
         m.idleTimer.control = "start"
     end sub
 
+    sub openChecklist()
+        closePeek()
+        if findItem("homework") < 0 then
+            showCaption("No homework list on the wall right now")
+            restartIdle()
+            return
+        end if
+        m.checklist.active = true
+        m.checklist.setFocus(true)
+    end sub
+
+    sub onChecklistClosed()
+        m.top.setFocus(true)
+    end sub
+
     sub closePeek()
         m.idleTimer.control = "stop"
         m.postTimer.control = "stop"
@@ -304,5 +330,6 @@
     <Timer id="idleTimer" duration="60" repeat="false" />
     <Timer id="postTimer" duration="1.5" repeat="false" />
     <LineupTask id="lineup" />
+    <Checklist id="checklist" />
   </children>
 </component>

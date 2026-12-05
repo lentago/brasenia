@@ -2,6 +2,9 @@
 
 **Status:** Accepted (2026-10-28; #80). Amended by [ADR-0013](0013-the-remote-sets-the-default-resting-pane.md):
 Left/Right sets the household's default resting pane; Up/Down still only peeks.
+Amended by [ADR-0025](0025-the-remote-can-tick-the-homework-checklist.md)
+(proposed): OK opens the homework checklist, which ticks a to-do list and
+never changes the wall.
 
 ## Context
 

@@ -101,6 +101,13 @@ class Client:
             raise HAError("the items of %s are not a list" % entity_id)
         return [i for i in items if isinstance(i, dict)]
 
+    def set_todo_status(self, entity_id, item, status):
+        """``todo.update_item``: set one item's status (``needs_action`` or
+        ``completed``). ``item`` is the item's uid (or its summary, which Home
+        Assistant also accepts). The producer's only write (ADR-0025)."""
+        self._call("POST", "/api/services/todo/update_item",
+                   {"entity_id": entity_id, "item": item, "status": status})
+
     def _call(self, method, path, payload=None):
         headers = {"Authorization": "Bearer " + self.token, "Accept": "application/json",
                    "User-Agent": "brasenia-home-producer"}

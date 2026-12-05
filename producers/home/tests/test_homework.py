@@ -1,11 +1,14 @@
+import json
 import os
 import shutil
 import tempfile
 import unittest
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from helpers import TOKEN, Clock, FakeHA
 
+from home_producer import __main__ as main_mod
 from home_producer import homework
 from home_producer.producer import Producer
 
@@ -15,6 +18,13 @@ LIST = "todo.homework"
 
 def item(summary, status="needs_action"):
     return {"summary": summary, "uid": summary.lower(), "status": status}
+
+
+NOW = "2026-10-29T00:40:00Z"  # helpers.Clock's start
+
+
+def tick(uid, action="done", ts=NOW, client="192.0.2.21"):
+    return json.dumps({"ts": ts, "id": uid, "action": action, "client": client}) + "\n"
 
 
 def render(items, name="Homework"):
@@ -33,7 +43,7 @@ class RenderTest(unittest.TestCase):
         page = render([item("Math sheet", "completed"), item("Spelling"), item("Reading")])
         self.assertIn("1 of 3 done", page)
         self.assertIn('<meta name="brasenia-canvas" content="1920x1080">', page)
-        self.assertIn("Homework · updated 8:40 PM", page)
+        self.assertIn("Homework · updated 8:40 PM · OK on the remote to tick", page)
 
     def test_one_progress_segment_per_item_filled_when_done(self):
         page = render([item("A", "completed"), item("B"), item("C", "completed")])
@@ -97,6 +107,34 @@ class RenderTest(unittest.TestCase):
         # within the 933 px main area
         rows = homework.ROWS * homework.ROW_H + (homework.ROWS - 1) * homework.ROW_GAP
         self.assertLessEqual(90 + 24 + homework.BAR_H + 24 + rows, 933)
+
+
+class ItemsAndTicksTest(unittest.TestCase):
+
+    def test_items_doc_is_what_the_app_draws(self):
+        doc = json.loads(homework.items_doc(
+            "Homework", [item("Math sheet", "completed"), {"summary": "No uid"}, item(" ")],
+            Clock()()))
+        self.assertEqual(doc["schema"], 1)
+        self.assertEqual(doc["done"], 1)
+        self.assertEqual(doc["updated"], NOW)
+        self.assertEqual(doc["items"], [
+            {"id": "math sheet", "summary": "Math sheet", "done": True, "color": homework.PALETTE[0]},
+            {"id": "No uid", "summary": "No uid", "done": False, "color": homework.PALETTE[1]},
+        ])
+
+    def test_new_ticks_maps_actions_and_skips_the_rest(self):
+        now = Clock()()
+        lines = [tick("math sheet"), tick("spelling", "undo"), "not json\n", "[]\n",
+                 tick("x", "set"), tick("", "done"),
+                 tick("old", ts="2026-10-29T00:20:00Z"),        # 20 minutes ago
+                 tick("future", ts="2026-10-29T00:50:00Z"),
+                 json.dumps({"id": "nots", "action": "done"}) + "\n"]
+        ticks = homework.new_ticks(lines, now, set())
+        self.assertEqual([(t[1], t[2]) for t in ticks],
+                         [("math sheet", "completed"), ("spelling", "needs_action")])
+        seen = {ticks[0][0]}
+        self.assertEqual([t[1] for t in homework.new_ticks(lines, now, seen)], ["spelling"])
 
 
 class ProducerHomeworkTest(unittest.TestCase):
@@ -176,6 +214,109 @@ class ProducerHomeworkTest(unittest.TestCase):
         fake.todo = (LIST, "Homework", [item("Spelling", "completed")])
         p.cycle()
         self.assertEqual(self.pane(), before)
+
+
+class SignalsTest(unittest.TestCase):
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.token_file = os.path.join(self.root, "ha-token")
+        with open(self.token_file, "w") as fh:
+            fh.write(TOKEN)
+        self.webroot = os.path.join(self.root, "www")
+        self.items = [item("Math sheet"), item("Spelling")]
+        self.fake = FakeHA(todo=(LIST, "Homework", self.items))
+        self.p = Producer(self.webroot, self.token_file, "http://ha.test:8123",
+                          tz="America/New_York", transport=self.fake, clock=Clock(),
+                          homework_entity=LIST)
+        self.p.cycle()
+
+    def post(self, *lines):
+        os.makedirs(os.path.join(self.webroot, "signals"), exist_ok=True)
+        with open(os.path.join(self.webroot, "signals", "homework.jsonl"), "a") as fh:
+            fh.writelines(lines)
+
+    def pane(self, name="pane.html"):
+        with open(os.path.join(self.webroot, "viewport", "panes", "homework", name)) as fh:
+            return fh.read()
+
+    def test_the_pane_carries_items_json(self):
+        doc = json.loads(self.pane("items.json"))
+        self.assertEqual([i["id"] for i in doc["items"]], ["math sheet", "spelling"])
+
+    def test_no_log_no_calls(self):
+        self.assertEqual(self.p.signals(), 0)
+        self.assertEqual(self.fake.update_calls(), [])
+
+    def test_a_tick_reaches_home_assistant_and_the_pane_at_once(self):
+        self.post(tick("math sheet"))
+        self.assertEqual(self.p.signals(), 1)
+        self.assertEqual(self.fake.update_calls()[0][2],
+                         {"entity_id": LIST, "item": "math sheet", "status": "completed"})
+        self.assertIn("1 of 2 done", self.pane())
+        self.assertTrue(json.loads(self.pane("items.json"))["items"][0]["done"])
+
+    def test_undo_unticks(self):
+        self.items[1]["status"] = "completed"
+        self.post(tick("spelling", "undo"))
+        self.p.signals()
+        self.assertEqual(self.items[1]["status"], "needs_action")
+
+    def test_each_tick_is_applied_once(self):
+        self.post(tick("math sheet"))
+        self.p.signals()
+        self.assertEqual(self.p.signals(), 0)            # log unchanged: not even read
+        self.post(tick("spelling"))
+        self.assertEqual(self.p.signals(), 1)
+        self.assertEqual(len(self.fake.update_calls()), 2)
+
+    def test_the_last_tick_finishes_the_list(self):
+        self.post(tick("math sheet"), tick("spelling"))
+        self.assertEqual(self.p.signals(), 2)
+        self.assertIn("All done!", self.pane())
+
+    def test_an_item_not_on_the_list_is_ignored(self):
+        self.post(tick("feed the cat"))
+        self.assertEqual(self.p.signals(), 0)
+        self.assertEqual(self.fake.update_calls(), [])
+
+    def test_a_failed_update_is_tried_again(self):
+        self.fake.update_status = 500
+        self.post(tick("math sheet"))
+        self.assertEqual(self.p.signals(), 0)
+        self.fake.update_status = 200
+        self.assertEqual(self.p.signals(), 1)
+        self.assertEqual(self.items[0]["status"], "completed")
+
+    def test_without_a_list_signals_do_nothing(self):
+        p = Producer(self.webroot, self.token_file, "http://ha.test:8123",
+                     transport=self.fake, clock=Clock())
+        self.post(tick("math sheet"))
+        self.assertEqual(p.signals(), 0)
+        self.assertEqual(self.fake.update_calls(), [])
+
+
+class WaitTest(unittest.TestCase):
+
+    def test_polls_signals_between_cycles_only_with_a_list(self):
+        t = [0.0]
+        slept = []
+
+        def sleep(s):
+            slept.append(s)
+            t[0] += s
+
+        calls = []
+        producer = SimpleNamespace(signals=lambda: calls.append(t[0]))
+        args = SimpleNamespace(homework="todo.homework", interval=10.0, signal_interval=3.0)
+        main_mod.wait(producer, args, sleep=sleep, monotonic=lambda: t[0])
+        self.assertEqual(slept, [3.0, 3.0, 3.0, 1.0])
+        self.assertEqual(len(calls), 4)
+        slept.clear()
+        main_mod.wait(producer, SimpleNamespace(homework="", interval=10.0, signal_interval=3.0),
+                      sleep=sleep, monotonic=lambda: t[0])
+        self.assertEqual(slept, [10.0])
 
 
 if __name__ == "__main__":

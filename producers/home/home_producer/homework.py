@@ -26,14 +26,24 @@ not this producer's: the pane only reads.
 
 The page is static, like every pane: the wall is a 5 fps video of a rendered
 frame, so there is no animation or sound here. The instant, satisfying moment
-of ticking an item belongs to whatever screen is touched.
+of ticking an item belongs to the Roku app's checklist (ADR-0025): OK on the
+remote opens it over the video, it draws and sounds each tick at once, and
+posts the tick to pub-signals (``signals/homework.jsonl``). This module reads
+those signals back for the producer to apply, and writes ``items.json``, the
+list the app draws from, beside ``pane.html``.
 """
 
 import html
+import json
+from datetime import datetime, timedelta, timezone
 
 from .style import clock, page
 
 TITLE = "Homework"
+HINT = "OK on the remote to tick"
+NAMESPACE = "homework"       # pub-signals namespace the Roku app posts to
+ACTIONS = {"done": "completed", "undo": "needs_action"}
+STALE = timedelta(minutes=10)  # an older tick is not replayed after a restart
 DEFAULT_ENTITY = ""  # off unless the household names a list (--homework todo.homework)
 STATUSES = ("needs_action", "completed")
 
@@ -79,6 +89,13 @@ CSS = """
 
 def entries(items):
     """``(summary, done)`` for each item with a summary, in the list's order."""
+    return [(summary, done) for _, summary, done in keyed(items)]
+
+
+def keyed(items):
+    """``(key, summary, done)`` for each item with a summary, in the list's
+    order. The key is the item's uid, or its summary when it has none
+    (``todo.update_item`` takes either)."""
     out = []
     for item in items or ():
         if not isinstance(item, dict):
@@ -88,7 +105,57 @@ def entries(items):
             continue
         summary = str(item.get("summary") or "").strip()
         if summary:
-            out.append((summary, status == "completed"))
+            uid = str(item.get("uid") or "").strip() or summary
+            out.append((uid, summary, status == "completed"))
+    return out
+
+
+def items_doc(name, items, now):
+    """``items.json``: the list as the Roku app's checklist draws it."""
+    rows = keyed(items)
+    return json.dumps({
+        "schema": 1,
+        "title": TITLE,
+        "list": name,
+        "updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "done": sum(1 for _, _, d in rows if d),
+        "items": [{"id": k, "summary": s, "done": d, "color": color(i)}
+                  for i, (k, s, d) in enumerate(rows)],
+    }, indent=2, ensure_ascii=False) + "\n"
+
+
+def parse_ts(text):
+    try:
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def new_ticks(lines, now, seen):
+    """The ticks in pub-signals log ``lines`` not yet applied, oldest first.
+
+    Each is ``(key, item id, status)``: ``key`` identifies the line, for
+    ``seen``, which the caller keeps; ``status`` is the Home Assistant status
+    the action asks for. Lines older than STALE, from the future, with an
+    unknown action or not JSON are skipped, so a restart never replays an
+    afternoon's ticks and a bad line never stops the rest."""
+    out = []
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+        sid, action, ts = rec.get("id"), rec.get("action"), parse_ts(rec.get("ts"))
+        if not isinstance(sid, str) or not sid or action not in ACTIONS or ts is None:
+            continue
+        if now - ts > STALE or ts - now > timedelta(minutes=1):
+            continue
+        key = (rec.get("ts"), sid, action, rec.get("client"))
+        if key in seen:
+            continue
+        out.append((key, sid, ACTIONS[action]))
     return out
 
 
@@ -123,7 +190,7 @@ def render_homework(name, items, now, tz):
     rows = entries(items)
     total = len(rows)
     done = sum(1 for _, d in rows if d)
-    foot = "%s · updated %s" % (name, clock(now, tz))
+    foot = "%s · updated %s · %s" % (name, clock(now, tz), HINT)
 
     if not total:
         body = '<div class="empty">Nothing on the homework list yet</div>'

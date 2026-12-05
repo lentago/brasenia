@@ -65,12 +65,16 @@ change goes.
   lag guard in `VideoScene.xml` rejoins instead. It relies on that short
   playlist: on a longer one it would keep rejoining
   ([ADR-0015](docs/adr/0015-cap-the-roku-lag-by-rejoining.md)).
-- **The remote peeks, and sets only the default resting pane**
+- **The remote peeks, sets only the default resting pane, and ticks the
+  homework list**
   ([ADR-0012](docs/adr/0012-the-remote-peeks-it-never-decides.md),
-  [ADR-0013](docs/adr/0013-the-remote-sets-the-default-resting-pane.md)).
+  [ADR-0013](docs/adr/0013-the-remote-sets-the-default-resting-pane.md),
+  [ADR-0025](docs/adr/0025-the-remote-can-tick-the-homework-checklist.md)).
   Up/Down overlays pre-rendered pane images and changes nothing; Left/Right
   writes one rubric setting, `default.pane`, among the `ambient` panes, through
-  pub-signals. Nothing in the app may pin a pane over the urgent classes. The scene, not the Video node,
+  pub-signals. OK opens the homework checklist, drawn by the app over the
+  video, whose ticks go to pub-signals (`homework`) for the home producer to
+  apply; it never changes the wall. Nothing in the app may pin a pane over the urgent classes. The scene, not the Video node,
   holds focus (a focused Video does trick play on a live stream), and Back is
   caught (closes a peek, never exits the channel). A Timer restarts with
   `control = "start"` alone; "stop" then "start" in one callback left it

@@ -7,6 +7,7 @@ climate), ``<webroot>/viewport/panes/weather/`` (now, the next day by the
 hour, the week) and ``<webroot>/viewport/panes/shopping/`` (the open items on
 the household's shopping list) for the compositor to rank (brasenia#86), plus,
 when a homework list is named, ``<webroot>/viewport/panes/homework/`` (a
-kid-facing checklist that shows progress). Stdlib only,
+kid-facing checklist that shows progress), whose items the Roku remote can
+tick through pub-signals (ADR-0025). Stdlib only,
 Python 3.11+.
 """

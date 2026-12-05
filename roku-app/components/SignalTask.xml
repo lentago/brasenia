@@ -3,6 +3,7 @@
   <interface>
     <field id="url" type="string" />
     <field id="body" type="string" />
+    <field id="tag" type="string" />
     <field id="status" type="integer" value="0" />
   </interface>
   <script type="text/brightscript">
@@ -11,8 +12,9 @@
         m.top.functionName = "send"
     end sub
 
-    ' POST one JSON signal (the remote's default resting pane) to pub's
-    ' pub-signals endpoint, then report the HTTP status (-1: no answer in 5 s).
+    ' POST one JSON signal (the remote's default resting pane, or a homework
+    ' tick) to pub's pub-signals endpoint, then report the HTTP status (-1: no
+    ' answer in 5 s). ``tag`` is the caller's, carried back untouched.
     sub send()
         port = CreateObject("roMessagePort")
         http = CreateObject("roUrlTransfer")

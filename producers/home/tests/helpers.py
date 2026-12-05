@@ -33,6 +33,7 @@ class FakeHA:
             self.states = self.states + [{"entity_id": entity_id, "state": str(len(items)),
                                           "attributes": {"friendly_name": name}}]
         self.todo_status = 200
+        self.update_status = 200
         self.token = token
         self.calls = []
         self.down = False
@@ -65,7 +66,21 @@ class FakeHA:
                      or i.get("status", "needs_action") in wanted]
             return 200, json.dumps({"changed_states": [], "service_response": {
                 entity_id: {"items": items}}}).encode("utf-8")
+        if method == "POST" and url.endswith("/api/services/todo/update_item") and self.todo:
+            if self.update_status != 200:
+                return self.update_status, b"{}"
+            payload = json.loads(body)
+            entry = self.lists().get(payload["entity_id"])
+            match = [i for i in (entry[2] if entry else ())
+                     if payload["item"] in (i.get("uid"), i.get("summary"))]
+            if not match:
+                return 400, b'{"message": "Unable to find to-do list item"}'
+            match[0]["status"] = payload["status"]
+            return 200, b"[]"
         return 404, b"{}"
+
+    def update_calls(self):
+        return [c for c in self.calls if c[1].endswith("/todo/update_item")]
 
     def lists(self):
         """``{entity_id: (entity_id, name, items)}`` for the todo lists this house has."""

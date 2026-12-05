@@ -59,7 +59,10 @@ is governed, not in a pipeline. Each row links to the evidence in this checkout.
   stream returns), and the remote: **Up/Down peeks** at the panes at once as
   images over the live video, changing nothing ([ADR-0012](docs/adr/0012-the-remote-peeks-it-never-decides.md)),
   and **Left/Right sets the default resting pane**, the one shown when nothing
-  urgent is up ([ADR-0013](docs/adr/0013-the-remote-sets-the-default-resting-pane.md)).
+  urgent is up ([ADR-0013](docs/adr/0013-the-remote-sets-the-default-resting-pane.md)),
+  and **OK opens the homework checklist**, drawn by the app with sound and
+  animation, whose ticks reach the Home Assistant list through pub-signals
+  ([ADR-0025](docs/adr/0025-the-remote-can-tick-the-homework-checklist.md)).
 - `compositor/` — the Phase 2 compositor (stdlib Python 3.11+): ranks the
   pane bus by rubric v1 and publishes `viewport/current.json`, the pointer
   every client follows; falls back to the briefing, then a status card. It

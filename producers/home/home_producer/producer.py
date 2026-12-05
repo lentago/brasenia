@@ -121,6 +121,13 @@ class Producer:
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.forecasts = {}       # kind -> (fetched at, entity id, entries)
         self._no_token = False
+        # The remote's homework ticks (ADR-0025): pub-signals' log, the
+        # (size, mtime) last read, the lines already applied, and the list's
+        # name from the last cycle.
+        self.signals_path = os.path.join(webroot, "signals", homework.NAMESPACE + ".jsonl")
+        self._signals_mark = None
+        self._seen = set()
+        self._homework_name = None
 
     def cycle(self):
         now = self.clock()
@@ -185,8 +192,80 @@ class Producer:
             log.info("%s %s; leaving the homework pane to its TTL", self.homework_entity, err)
             return
         name = (entity.get("attributes") or {}).get("friendly_name") or self.homework_entity
+        self._homework_name = name
+        self._write_homework(name, items, now)
+
+    def _write_homework(self, name, items, now):
         self._write(HOMEWORK_ID, homework.TITLE,
-                    homework.render_homework(name, items, now, self.tz), now)
+                    homework.render_homework(name, items, now, self.tz), now,
+                    extra=[("items.json", homework.items_doc(name, items, now))])
+
+    def signals(self):
+        """Apply the remote's homework ticks (ADR-0025); return how many.
+
+        The Roku app posts each tick to pub-signals, which appends a line to
+        ``signals/homework.jsonl``. This is cheap to call every few seconds:
+        it reads the log only when it has changed, and Home Assistant only
+        when there is a new tick. A tick is applied only to an item on the
+        named list, by ``todo.update_item``; then the pane is rewritten at
+        once rather than at the next cycle. A failed call leaves the tick to
+        be tried again on the next poll, until it is STALE.
+        """
+        if not self.homework_entity:
+            return 0
+        try:
+            st = os.stat(self.signals_path)
+        except OSError:
+            return 0
+        mark = (st.st_size, st.st_mtime_ns)
+        if mark == self._signals_mark:
+            return 0
+        try:
+            with open(self.signals_path, encoding="utf-8", errors="replace") as fh:
+                lines = fh.readlines()
+        except OSError:
+            return 0
+        self._signals_mark = mark
+        now = self.clock()
+        self._seen = {k for k in self._seen
+                      if (homework.parse_ts(k[0]) or now) > now - homework.STALE}
+        ticks = homework.new_ticks(lines, now, self._seen)
+        if not ticks:
+            return 0
+        token = self._token()
+        if token is None:
+            self._signals_mark = None
+            return 0
+        client = Client(self.ha_url, token, self.transport)
+        try:
+            items = client.todo_items(self.homework_entity, homework.STATUSES)
+        except HAError as err:
+            log.info("%s %s; homework ticks wait for the next poll", self.homework_entity, err)
+            self._signals_mark = None
+            return 0
+        known = {k for k, _, _ in homework.keyed(items)}
+        applied = 0
+        for key, item, status in ticks:
+            if item not in known:
+                log.info("homework tick for %r, which is not on %s; ignored", item, self.homework_entity)
+                self._seen.add(key)
+                continue
+            try:
+                client.set_todo_status(self.homework_entity, item, status)
+            except HAError as err:
+                log.info("%s update %s; trying again on the next poll", self.homework_entity, err)
+                self._signals_mark = None
+                break
+            self._seen.add(key)
+            applied += 1
+        if applied:
+            try:
+                items = client.todo_items(self.homework_entity, homework.STATUSES)
+            except HAError as err:
+                log.info("%s %s; the pane catches up next cycle", self.homework_entity, err)
+                return applied
+            self._write_homework(self._homework_name or self.homework_entity, items, now)
+        return applied
 
     def _token(self):
         """The token, read each cycle; None (logged once) while it is missing or empty."""
@@ -220,12 +299,12 @@ class Producer:
         self.forecasts[kind] = (now, entity_id, entries)
         return entries
 
-    def _write(self, pane_id, title, page, now):
+    def _write(self, pane_id, title, page, now, extra=()):
         pane_dir = os.path.join(self.panes_dir, pane_id)
         manifest_path = os.path.join(pane_dir, "manifest.json")
         if not self._ours(manifest_path, pane_id):
             return
-        files = [("pane.html", page),
+        files = [("pane.html", page)] + list(extra) + [
                  ("manifest.json", json.dumps({
                      "schema": 1,
                      "class": PANE_CLASS,

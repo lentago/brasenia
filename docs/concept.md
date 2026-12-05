@@ -83,7 +83,8 @@ Three nouns:
       │    ▼
       │  Roku dev channel (roku-app/ in this repo — auto-retry Video node;
       │  remote Up/Down peeks through lineup.json images, ADR-0012;
-      │  Left/Right sets the default resting pane, ADR-0013)
+      │  Left/Right sets the default resting pane, ADR-0013;
+      │  OK opens the homework checklist, ADR-0025)
       │       → office Roku Streaming Stick Plus, 4K display
       │
       └─ (Cast adapter — ADR-0006 — retired 2026-10-28; Roku is the client
@@ -196,7 +197,8 @@ and applies within seconds, and the effective values are in
 
 **The default resting pane** (`default.pane`, #83). Several `ambient` panes
 (the Family Brief's today and week, Home, Weather and Fleet, #86; the Grafana
-panes, ADR-0017; Pull requests, #134; and Shopping, #151) share the
+panes, ADR-0017; Pull requests, #134; Shopping, #151; and Homework, when the home
+producer is given a list) share the
 resting rung in a fixed order by id, and the first of them is shown. The
 household can name one as the default, from the configurator's dropdown or
 with Left/Right on the Roku remote: when it is live it ranks first in its rung,

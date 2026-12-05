@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="FetchTask" extends="Task">
+  <interface>
+    <field id="url" type="string" />
+    <field id="content" type="string" />
+    <field id="code" type="integer" value="0" />
+  </interface>
+  <script type="text/brightscript">
+    <![CDATA[
+    sub init()
+        m.top.functionName = "fetch"
+    end sub
+
+    ' GET the url once and report the body and the HTTP status (-1: no answer
+    ' in 5 s). The homework checklist runs one of these per refresh, so a
+    ' slow server never stacks requests. Content is set before code, so an
+    ' observer of code sees the body that goes with it.
+    sub fetch()
+        port = CreateObject("roMessagePort")
+        http = CreateObject("roUrlTransfer")
+        http.SetMessagePort(port)
+        http.SetUrl(m.top.url)
+        code = -1
+        if http.AsyncGetToString()
+            msg = wait(5000, port)
+            if type(msg) = "roUrlEvent"
+                code = msg.GetResponseCode()
+                if code = 200 then m.top.content = msg.GetString()
+            else
+                http.AsyncCancel()
+            end if
+        end if
+        m.top.code = code
+    end sub
+    ]]>
+  </script>
+</component>

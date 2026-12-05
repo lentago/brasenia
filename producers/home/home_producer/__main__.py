@@ -52,6 +52,9 @@ def main(argv=None):
                         help="the household's time zone (default %(default)s)")
     parser.add_argument("--interval", type=float, default=60.0,
                         help="seconds between cycles (default 60)")
+    parser.add_argument("--signal-interval", type=float, default=3.0,
+                        help="seconds between looks at the remote's homework ticks "
+                             "(default 3; only with --homework)")
     parser.add_argument("--once", action="store_true",
                         help="run a single cycle and exit")
     parser.add_argument("--now", type=parse_ts, default=None, metavar="RFC3339",
@@ -75,7 +78,26 @@ def main(argv=None):
             failed = True
         if args.once:
             return 1 if failed else 0
-        time.sleep(args.interval)
+        wait(producer, args)
+
+
+def wait(producer, args, sleep=time.sleep, monotonic=time.monotonic):
+    """Sleep until the next cycle. With a homework list, look at the remote's
+    ticks every ``--signal-interval`` meanwhile, so a tick reaches Home
+    Assistant and the pane in seconds rather than at the next cycle."""
+    if not args.homework or args.signal_interval <= 0:
+        sleep(args.interval)
+        return
+    end = monotonic() + args.interval
+    while True:
+        left = end - monotonic()
+        if left <= 0:
+            return
+        sleep(min(args.signal_interval, left))
+        try:
+            producer.signals()
+        except Exception:
+            logging.exception("homework signals failed")
 
 
 if __name__ == "__main__":
