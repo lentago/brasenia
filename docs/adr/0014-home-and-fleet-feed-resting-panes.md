@@ -12,7 +12,10 @@ a second, a Viewer token for Grafana Cloud. Amended by
 producers share a third, a public-read-only GitHub token. Extended
 (2026-12-05, [#151](https://github.com/lentago/brasenia/issues/151)): the home
 producer makes a third read call with the same token, `todo.get_items` on the
-household's shopping list, for the `shopping` resting pane.
+household's shopping list, for the `shopping` resting pane. Amended by
+[ADR-0025](0025-the-remote-can-tick-the-homework-checklist.md) (proposed):
+with `--homework` set, the home producer makes one write call,
+`todo.update_item`, on the homework list only.
 
 ## Context
 

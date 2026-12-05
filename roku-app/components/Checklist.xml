@@ -1,0 +1,495 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  The homework checklist (ADR-0025): OK on the remote opens it over the live
+  video when a homework pane is in the line-up. It is drawn on the Roku's own
+  UI plane, so a tick shows, animates and sounds at once instead of waiting
+  10-20 s for the 5 fps stream. Each tick is posted to pub-signals
+  (namespace "homework"); the home producer applies it to the Home Assistant
+  list, and the wall's pane follows. The list it draws is the pane's
+  items.json, refreshed every few seconds while it is open.
+-->
+<component name="Checklist" extends="Group">
+  <interface>
+    <field id="itemsUrl" type="string" />
+    <field id="signalUrl" type="string" />
+    <field id="active" type="boolean" value="false" onChange="onActive" />
+    <field id="closed" type="boolean" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript">
+    <![CDATA[
+    ' Turn every sound off by returning false (the app's one switch for it).
+    function soundsOn() as Boolean
+        return true
+    end function
+
+    function slots() as Integer
+        return 7
+    end function
+
+    function bgColor() as String
+        return "0x172025FF"
+    end function
+
+    sub init()
+        m.top.visible = false
+        m.items = []
+        m.focus = 0
+        m.first = 0
+        m.segCount = -1
+        m.loaded = false
+        m.fetching = false
+        m.pending = {}
+        m.pending.SetModeCaseSensitive()
+        m.clock = CreateObject("roTimespan")
+        m.warning = false
+        m.regular = font(48, false)
+        m.bold = font(48, true)
+        m.header = m.top.findNode("header")
+        m.count = m.top.findNode("count")
+        m.bar = m.top.findNode("bar")
+        m.rowsGroup = m.top.findNode("rows")
+        m.ring = m.top.findNode("ring")
+        m.hint = m.top.findNode("hint")
+        m.status = m.top.findNode("status")
+        m.cheer = m.top.findNode("cheer")
+        m.cheerText = m.top.findNode("cheerText")
+        m.pop = m.top.findNode("pop")
+        m.popScale = m.top.findNode("popScale")
+        m.flash = m.top.findNode("flash")
+        m.flashColor = m.top.findNode("flashColor")
+        m.cheerAnim = m.top.findNode("cheerAnim")
+        m.tickSound = m.top.findNode("tickSound")
+        m.fanfare = m.top.findNode("fanfare")
+        m.untick = m.top.findNode("untick")
+        m.move = m.top.findNode("move")
+        m.refresh = m.top.findNode("refresh")
+        m.refresh.observeField("fire", "fetch")
+        m.idle = m.top.findNode("idle")
+        m.idle.observeField("fire", "close")
+        m.statusTimer = m.top.findNode("statusTimer")
+        m.statusTimer.observeField("fire", "clearStatus")
+        m.top.findNode("pulse").control = "start"
+        buildSlots()
+    end sub
+
+    ' Seven reusable rows; the list scrolls through them.
+    sub buildSlots()
+        m.slots = []
+        for k = 0 to slots() - 1
+            g = m.rowsGroup.createChild("Group")
+            g.translation = [0, k * 100]
+            bg = g.createChild("Rectangle")
+            bg.id = "bg" + k.ToStr()
+            bg.width = 1812
+            bg.height = 88
+            bg.color = bgColor()
+            stripe = g.createChild("Rectangle")
+            stripe.width = 14
+            stripe.height = 88
+            outer = g.createChild("Rectangle")
+            outer.translation = [42, 14]
+            outer.width = 60
+            outer.height = 60
+            inner = g.createChild("Rectangle")
+            inner.translation = [48, 20]
+            inner.width = 48
+            inner.height = 48
+            inner.color = bgColor()
+            tick = g.createChild("Poster")
+            tick.id = "check" + k.ToStr()
+            tick.uri = "pkg:/images/check.png"
+            tick.translation = [42, 14]
+            tick.width = 60
+            tick.height = 60
+            tick.blendColor = "0x0F1518FF"
+            tick.scaleRotateCenter = [30, 30]
+            name = g.createChild("Label")
+            name.translation = [132, 0]
+            name.width = 1650
+            name.height = 88
+            name.vertAlign = "center"
+            name.font = m.regular
+            m.slots.Push({group: g, bg: bg, stripe: stripe, outer: outer, inner: inner, tick: tick, name: name})
+        end for
+    end sub
+
+    function font(size as Integer, bold as Boolean) as Object
+        f = CreateObject("roSGNode", "Font")
+        if bold then f.uri = "font:BoldSystemFontFile" else f.uri = "font:SystemFontFile"
+        f.size = size
+        return f
+    end function
+
+    ' "#ff5c8a" from items.json to Roku's "0xFF5C8AFF".
+    function rokuColor(hex as Dynamic) as String
+        if type(hex) <> "roString" and type(hex) <> "String" then return "0x7B8CFFFF"
+        if Len(hex) <> 7 or Left(hex, 1) <> "#" then return "0x7B8CFFFF"
+        return "0x" + UCase(Mid(hex, 2)) + "FF"
+    end function
+
+    sub onActive()
+        if m.top.active
+            m.top.visible = true
+            m.cheer.visible = false
+            m.loaded = false
+            m.hintText = invalid
+            clearStatus()
+            m.status.visible = false
+            m.focus = 0
+            m.first = 0
+            if m.items.Count() = 0 then setStatus("Loading the list…", false)
+            render()
+            fetch()
+            m.refresh.control = "start"
+            m.idle.control = "start"
+        else
+            m.refresh.control = "stop"
+            m.idle.control = "stop"
+            m.top.visible = false
+        end if
+    end sub
+
+    sub close()
+        if not m.top.active then return
+        m.top.active = false
+        m.top.closed = true
+    end sub
+
+    sub fetch()
+        if m.fetching or m.top.itemsUrl = "" then return
+        m.fetching = true
+        m.fetcher = CreateObject("roSGNode", "FetchTask")
+        m.fetcher.observeField("code", "onFetched")
+        m.fetcher.url = m.top.itemsUrl
+        m.fetcher.control = "run"
+    end sub
+
+    sub onFetched()
+        m.fetching = false
+        if m.fetcher.code <> 200
+            if not m.loaded then setStatus("Can't reach the homework list right now", false)
+            return
+        end if
+        doc = ParseJson(m.fetcher.content)
+        if doc = invalid or type(doc.items) <> "roArray" then return
+        firstLoad = not m.loaded
+        m.loaded = true
+        now = m.clock.TotalSeconds()
+        focusId = invalid
+        if m.focus < m.items.Count() then focusId = m.items[m.focus].id
+        items = []
+        for each it in doc.items
+            if type(it) = "roAssociativeArray" and it.id <> invalid and it.summary <> invalid
+                done = isTrue(it.done)
+                p = m.pending[it.id]
+                if p <> invalid
+                    ' A tick not yet on the list keeps its new state for 30 s;
+                    ' the list wins once it agrees, or after that.
+                    if p.done = done or now - p.at > 30 then m.pending.Delete(it.id) else done = p.done
+                end if
+                items.Push({id: it.id, summary: it.summary, done: done, color: rokuColor(it.color)})
+            end if
+        end for
+        m.items = items
+        m.focus = 0
+        if firstLoad
+            ' Start on the first thing still to do.
+            for i = 0 to m.items.Count() - 1
+                if not m.items[i].done
+                    m.focus = i
+                    exit for
+                end if
+            end for
+        else if focusId <> invalid
+            for i = 0 to m.items.Count() - 1
+                if m.items[i].id = focusId then m.focus = i
+            end for
+        end if
+        if m.items.Count() = 0
+            setStatus("Nothing on the homework list yet", false)
+        else
+            m.status.visible = false
+        end if
+        render()
+    end sub
+
+    function doneCount() as Integer
+        n = 0
+        for each it in m.items
+            if it.done then n = n + 1
+        end for
+        return n
+    end function
+
+    sub render()
+        n = m.items.Count()
+        done = doneCount()
+        if n > 0 and done = n
+            m.header.color = "0x8A6400FF"
+            if n = 1 then m.count.text = "Done!" else m.count.text = "All " + n.ToStr() + " done!"
+        else
+            m.header.color = "0x3B2A6BFF"
+            if n = 0 then m.count.text = "" else m.count.text = done.ToStr() + " of " + n.ToStr() + " done"
+        end if
+        renderBar(n)
+        if m.focus >= n then m.focus = n - 1
+        if m.focus < 0 then m.focus = 0
+        if m.focus < m.first then m.first = m.focus
+        if m.focus >= m.first + slots() then m.first = m.focus - slots() + 1
+        if m.first > 0 and m.first + slots() > n then m.first = n - slots()
+        if m.first < 0 then m.first = 0
+        for k = 0 to slots() - 1
+            s = m.slots[k]
+            i = m.first + k
+            if i < n
+                it = m.items[i]
+                s.group.visible = true
+                s.stripe.color = it.color
+                s.outer.color = it.color
+                s.inner.visible = not it.done
+                s.tick.visible = it.done
+                s.name.text = it.summary
+                if it.done
+                    s.name.color = it.color
+                    s.name.font = m.bold
+                else
+                    s.name.color = "0xE4EBEEFF"
+                    s.name.font = m.regular
+                end if
+            else
+                s.group.visible = false
+            end if
+        end for
+        m.ring.visible = n > 0
+        m.ring.translation = [-9, (m.focus - m.first) * 100 - 9]
+        above = m.first
+        below = n - m.first - slots()
+        more = ""
+        if above > 0 then more = more + "   " + above.ToStr() + " more above"
+        if below > 0 then more = more + "   " + below.ToStr() + " more below"
+        m.hintText = "Up/Down: choose     OK: tick it     Back: close" + more
+        if not m.warning then m.hint.text = m.hintText
+    end sub
+
+    ' JSON's true, and nothing else, counts as done.
+    function isTrue(v as Dynamic) as Boolean
+        if type(v) = "roBoolean" or type(v) = "Boolean" then return v
+        return false
+    end function
+
+    ' One segment per item, filled with its color once it is done.
+    sub renderBar(n as Integer)
+        if n <> m.segCount
+            m.bar.removeChildrenIndex(m.bar.getChildCount(), 0)
+            m.segCount = n
+            if n > 0
+                w = (1812 - 12 * (n - 1)) / n
+                for i = 0 to n - 1
+                    g = m.bar.createChild("Group")
+                    g.translation = [Int(i * (w + 12)), 0]
+                    outer = g.createChild("Rectangle")
+                    outer.width = Int(w)
+                    outer.height = 60
+                    inner = g.createChild("Rectangle")
+                    inner.translation = [6, 6]
+                    inner.width = Int(w) - 12
+                    inner.height = 48
+                    inner.color = bgColor()
+                end for
+            end if
+        end if
+        for i = 0 to n - 1
+            g = m.bar.getChild(i)
+            g.getChild(0).color = m.items[i].color
+            g.getChild(1).visible = not m.items[i].done
+        end for
+    end sub
+
+    function onKeyEvent(key as String, press as Boolean) as Boolean
+        if not press or not m.top.active then return false
+        m.idle.control = "start"
+        if m.cheer.visible
+            m.cheer.visible = false
+            if key = "back" then close()
+            return true
+        end if
+        if key = "up"
+            moveFocus(-1)
+        else if key = "down"
+            moveFocus(1)
+        else if key = "OK"
+            toggle()
+        else if key = "back"
+            close()
+        else if key = "left" or key = "right"
+            ' Swallowed: Left/Right sets the wall's default pane, not here.
+        else
+            return false
+        end if
+        return true
+    end function
+
+    sub moveFocus(delta as Integer)
+        n = m.items.Count()
+        if n = 0 then return
+        f = m.focus + delta
+        if f < 0 or f >= n then return
+        m.focus = f
+        play(m.move)
+        render()
+    end sub
+
+    sub toggle()
+        if m.items.Count() = 0 then return
+        it = m.items[m.focus]
+        it.done = not it.done
+        m.pending[it.id] = {done: it.done, at: m.clock.TotalSeconds()}
+        post(it)
+        render()
+        slot = m.focus - m.first
+        if it.done
+            n = doneCount()
+            if n = m.items.Count()
+                play(m.fanfare)
+                showCheer(n)
+            else
+                note = ((n - 1) mod 8) + 1
+                m.tickSound.uri = "pkg:/sounds/tick" + note.ToStr() + ".wav"
+                play(m.tickSound)
+            end if
+            ' The check pops in, and the row flashes the item's color.
+            ' "start" alone restarts a running animation (as with Timers, a
+            ' stop then start in one callback can leave it stopped).
+            m.popScale.fieldToInterp = "check" + slot.ToStr() + ".scale"
+            m.pop.control = "start"
+            m.flashColor.fieldToInterp = "bg" + slot.ToStr() + ".color"
+            m.flashColor.keyValue = [it.color, bgColor()]
+            m.flash.control = "start"
+        else
+            play(m.untick)
+        end if
+    end sub
+
+    sub play(sound as Object)
+        if soundsOn() then sound.control = "play"
+    end sub
+
+    sub showCheer(n as Integer)
+        if n = 1 then m.cheerText.text = "1 thing checked off" else m.cheerText.text = n.ToStr() + " things checked off"
+        m.cheer.visible = true
+        m.cheerAnim.control = "start"
+    end sub
+
+    sub post(it as Object)
+        task = CreateObject("roSGNode", "SignalTask")
+        task.observeField("status", "onPosted")
+        task.url = m.top.signalUrl
+        if it.done then action = "done" else action = "undo"
+        task.body = FormatJson({id: it.id, action: action, label: it.summary})
+        task.tag = FormatJson({id: it.id, done: it.done})
+        task.control = "run"
+    end sub
+
+    ' A tick that didn't reach pub is taken back, so the screen never shows a
+    ' tick the list won't get.
+    sub onPosted(event as Object)
+        task = event.getRoSGNode()
+        if task.status = 200 then return
+        tag = ParseJson(task.tag)
+        if tag = invalid then return
+        p = m.pending[tag.id]
+        if p = invalid or p.done <> tag.done then return
+        m.pending.Delete(tag.id)
+        for each it in m.items
+            if it.id = tag.id then it.done = not tag.done
+        end for
+        render()
+        setStatus("That tick didn't save. Try it again.", true)
+    end sub
+
+    ' A warning takes the hint line, in amber, for 5 s; anything else is a
+    ' note in the middle of an empty screen.
+    sub setStatus(text as String, warn as Boolean)
+        if warn
+            m.warning = true
+            m.hint.text = text
+            m.hint.color = "0xF0A53AFF"
+            m.statusTimer.control = "start"
+        else
+            m.status.text = text
+            m.status.visible = true
+        end if
+    end sub
+
+    sub clearStatus()
+        m.warning = false
+        m.hint.color = "0x9FB0B8FF"
+        if m.hintText <> invalid then m.hint.text = m.hintText
+    end sub
+    ]]>
+  </script>
+  <children>
+    <Rectangle id="backdrop" width="1920" height="1080" color="0x0F1518FF" />
+    <Rectangle id="header" translation="[54,54]" width="1812" height="120" color="0x3B2A6BFF">
+      <Label id="title" translation="[36,0]" width="900" height="120" vertAlign="center" color="0xFFFFFFFF" text="Homework">
+        <Font role="font" uri="font:BoldSystemFontFile" size="66" />
+      </Label>
+      <Label id="count" translation="[876,0]" width="900" height="120" vertAlign="center" horizAlign="right" color="0xF2ECFFFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="48" />
+      </Label>
+    </Rectangle>
+    <Group id="bar" translation="[54,204]" />
+    <Group id="rows" translation="[54,306]">
+      <Rectangle id="ring" width="1830" height="106" color="0xFFE14DFF" visible="false" />
+    </Group>
+    <Label id="status" translation="[54,560]" width="1812" height="120" horizAlign="center" vertAlign="center" color="0x9FB0B8FF" visible="false">
+      <Font role="font" uri="font:SystemFontFile" size="54" />
+    </Label>
+    <Label id="hint" translation="[54,1000]" width="1812" height="60" vertAlign="center" color="0x9FB0B8FF">
+      <Font role="font" uri="font:SystemFontFile" size="36" />
+    </Label>
+    <Group id="cheer" visible="false">
+      <Rectangle width="1920" height="1080" color="0x0F1518E6" />
+      <Rectangle translation="[154,154]" width="1612" height="772" color="0xFFD54AFF" />
+      <Rectangle translation="[163,163]" width="1594" height="754" color="0x241D06FF" />
+      <Poster id="star0" uri="pkg:/images/star.png" translation="[496,240]" width="128" height="128" blendColor="0xFF5C8AFF" scaleRotateCenter="[64,64]" />
+      <Poster id="star1" uri="pkg:/images/star.png" translation="[676,240]" width="128" height="128" blendColor="0xFFB020FF" scaleRotateCenter="[64,64]" />
+      <Poster id="star2" uri="pkg:/images/star.png" translation="[896,220]" width="128" height="128" blendColor="0xFFE14DFF" scaleRotateCenter="[64,64]" />
+      <Poster id="star3" uri="pkg:/images/star.png" translation="[1116,240]" width="128" height="128" blendColor="0x4CD97BFF" scaleRotateCenter="[64,64]" />
+      <Poster id="star4" uri="pkg:/images/star.png" translation="[1296,240]" width="128" height="128" blendColor="0x3EC7F5FF" scaleRotateCenter="[64,64]" />
+      <Label id="cheerBig" translation="[163,420]" width="1594" height="200" horizAlign="center" vertAlign="center" color="0xFFD54AFF" text="All done!" scaleRotateCenter="[797,100]">
+        <Font role="font" uri="font:BoldSystemFontFile" size="150" />
+      </Label>
+      <Label id="cheerText" translation="[163,640]" width="1594" height="80" horizAlign="center" vertAlign="center" color="0xFFF3C4FF">
+        <Font role="font" uri="font:SystemFontFile" size="54" />
+      </Label>
+      <Label translation="[163,780]" width="1594" height="60" horizAlign="center" vertAlign="center" color="0x9FB0B8FF" text="Press OK to see your list">
+        <Font role="font" uri="font:SystemFontFile" size="36" />
+      </Label>
+    </Group>
+    <Animation id="pulse" duration="0.9" repeat="true" easeFunction="inOutQuad">
+      <FloatFieldInterpolator key="[0.0, 0.5, 1.0]" keyValue="[1.0, 0.35, 1.0]" fieldToInterp="ring.opacity" />
+    </Animation>
+    <Animation id="pop" duration="0.35" repeat="false" easeFunction="linear">
+      <Vector2DFieldInterpolator id="popScale" key="[0.0, 0.6, 1.0]" keyValue="[[0.2,0.2],[1.3,1.3],[1.0,1.0]]" fieldToInterp="check0.scale" />
+    </Animation>
+    <Animation id="flash" duration="0.6" repeat="false" easeFunction="outQuad">
+      <ColorFieldInterpolator id="flashColor" key="[0.0, 1.0]" keyValue="[0xFFFFFFFF, 0x172025FF]" fieldToInterp="bg0.color" />
+    </Animation>
+    <Animation id="cheerAnim" duration="1.4" repeat="false" easeFunction="linear">
+      <Vector2DFieldInterpolator key="[0.0, 0.05, 0.25, 0.35]" keyValue="[[0,0],[0,0],[1.4,1.4],[1,1]]" fieldToInterp="star0.scale" />
+      <Vector2DFieldInterpolator key="[0.0, 0.15, 0.35, 0.45]" keyValue="[[0,0],[0,0],[1.4,1.4],[1,1]]" fieldToInterp="star1.scale" />
+      <Vector2DFieldInterpolator key="[0.0, 0.25, 0.45, 0.55]" keyValue="[[0,0],[0,0],[1.4,1.4],[1,1]]" fieldToInterp="star2.scale" />
+      <Vector2DFieldInterpolator key="[0.0, 0.35, 0.55, 0.65]" keyValue="[[0,0],[0,0],[1.4,1.4],[1,1]]" fieldToInterp="star3.scale" />
+      <Vector2DFieldInterpolator key="[0.0, 0.45, 0.65, 0.75]" keyValue="[[0,0],[0,0],[1.4,1.4],[1,1]]" fieldToInterp="star4.scale" />
+      <Vector2DFieldInterpolator key="[0.0, 0.5, 0.8, 1.0]" keyValue="[[0.6,0.6],[0.6,0.6],[1.15,1.15],[1,1]]" fieldToInterp="cheerBig.scale" />
+    </Animation>
+    <SoundEffect id="tickSound" uri="pkg:/sounds/tick1.wav" volume="80" />
+    <SoundEffect id="fanfare" uri="pkg:/sounds/fanfare.wav" volume="80" />
+    <SoundEffect id="untick" uri="pkg:/sounds/untick.wav" volume="70" />
+    <SoundEffect id="move" uri="pkg:/sounds/move.wav" volume="60" />
+    <Timer id="refresh" duration="4" repeat="true" />
+    <Timer id="idle" duration="300" repeat="false" />
+    <Timer id="statusTimer" duration="5" repeat="false" />
+  </children>
+</component>

@@ -1,11 +1,12 @@
-"""One producer cycle: Home Assistant's states in, the home, weather and shopping panes out.
+"""One producer cycle: Home Assistant's states in, the home, weather, shopping and homework panes out.
 
 Contracts (docs/concept.md, Contracts v1): the panes live at
-``viewport/panes/home/``, ``viewport/panes/weather/`` and
-``viewport/panes/shopping/``, a new pane is built
+``viewport/panes/home/``, ``viewport/panes/weather/``,
+``viewport/panes/shopping/`` and ``viewport/panes/homework/`` (only when a
+homework list is named), a new pane is built
 in ``staging/`` and renamed in whole (ADR-0022), an existing one rewritten
 ``x.partial`` → ``x`` with ``manifest.json`` last, and a pane another author
-owns is left alone. All three are resting panes (``ambient``) the household can make
+owns is left alone. All of them are resting panes (``ambient``) the household can make
 the default from the Roku remote (#83, #86).
 
 When Home Assistant can't be read (no token yet, a rejected token, the
@@ -24,10 +25,10 @@ import shutil
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from . import home, shopping, weather
+from . import home, homework, shopping, weather
 from .ha import Client, HAError, urllib_transport
 
-HOME_ID, WEATHER_ID, SHOPPING_ID = "home", "weather", "shopping"
+HOME_ID, WEATHER_ID, SHOPPING_ID, HOMEWORK_ID = "home", "weather", "shopping", "homework"
 PANE_CLASS = "ambient"
 TTL_MINUTES = 10
 AUTHOR = "home-producer@pub"
@@ -106,19 +107,27 @@ def remove_pane(bus, pane_dir):
 class Producer:
     def __init__(self, webroot, token_file, ha_url=DEFAULT_URL, weather_entity=None, hide=(),
                  tz=DEFAULT_TZ, transport=urllib_transport, clock=None,
-                 shopping_entity=shopping.DEFAULT_ENTITY):
+                 shopping_entity=shopping.DEFAULT_ENTITY, homework_entity=homework.DEFAULT_ENTITY):
         self.bus = os.path.join(webroot, "viewport")
         self.panes_dir = os.path.join(self.bus, "panes")
         self.token_file = token_file
         self.ha_url = ha_url
         self.weather_entity = weather_entity
         self.shopping_entity = shopping_entity
+        self.homework_entity = homework_entity
         self.hide = frozenset(hide)
         self.tz = ZoneInfo(tz)
         self.transport = transport
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.forecasts = {}       # kind -> (fetched at, entity id, entries)
         self._no_token = False
+        # The remote's homework ticks (ADR-0025): pub-signals' log, the
+        # (size, mtime) last read, the lines already applied, and the list's
+        # name from the last cycle.
+        self.signals_path = os.path.join(webroot, "signals", homework.NAMESPACE + ".jsonl")
+        self._signals_mark = None
+        self._seen = set()
+        self._homework_name = None
 
     def cycle(self):
         now = self.clock()
@@ -133,6 +142,7 @@ class Producer:
             return
         self._write(HOME_ID, home.TITLE, home.render_home(home.summarize(states, self.hide), now, self.tz), now)
         self._shopping(client, states, now)
+        self._homework(client, states, now)
         entity = weather.pick(states, self.weather_entity)
         if entity is None:
             log.info("no %s; no weather pane", self.weather_entity or "weather entity")
@@ -162,6 +172,100 @@ class Producer:
         name = (entity.get("attributes") or {}).get("friendly_name") or self.shopping_entity
         self._write(SHOPPING_ID, shopping.TITLE,
                     shopping.render_shopping(name, items, now, self.tz), now)
+
+    def _homework(self, client, states, now):
+        """The homework pane from the list's open and finished items. Off
+        unless ``--homework`` names a list; a named list that isn't there: no
+        pane. A failed read changes nothing, so the pane leaves the bus at its
+        TTL rather than show an old list."""
+        if not self.homework_entity:
+            self._remove(HOMEWORK_ID)
+            return
+        entity = next((s for s in states if s["entity_id"] == self.homework_entity), None)
+        if entity is None:
+            log.info("no %s; no homework pane", self.homework_entity)
+            self._remove(HOMEWORK_ID)
+            return
+        try:
+            items = client.todo_items(self.homework_entity, homework.STATUSES)
+        except HAError as err:
+            log.info("%s %s; leaving the homework pane to its TTL", self.homework_entity, err)
+            return
+        name = (entity.get("attributes") or {}).get("friendly_name") or self.homework_entity
+        self._homework_name = name
+        self._write_homework(name, items, now)
+
+    def _write_homework(self, name, items, now):
+        self._write(HOMEWORK_ID, homework.TITLE,
+                    homework.render_homework(name, items, now, self.tz), now,
+                    extra=[("items.json", homework.items_doc(name, items, now))])
+
+    def signals(self):
+        """Apply the remote's homework ticks (ADR-0025); return how many.
+
+        The Roku app posts each tick to pub-signals, which appends a line to
+        ``signals/homework.jsonl``. This is cheap to call every few seconds:
+        it reads the log only when it has changed, and Home Assistant only
+        when there is a new tick. A tick is applied only to an item on the
+        named list, by ``todo.update_item``; then the pane is rewritten at
+        once rather than at the next cycle. A failed call leaves the tick to
+        be tried again on the next poll, until it is STALE.
+        """
+        if not self.homework_entity:
+            return 0
+        try:
+            st = os.stat(self.signals_path)
+        except OSError:
+            return 0
+        mark = (st.st_size, st.st_mtime_ns)
+        if mark == self._signals_mark:
+            return 0
+        try:
+            with open(self.signals_path, encoding="utf-8", errors="replace") as fh:
+                lines = fh.readlines()
+        except OSError:
+            return 0
+        self._signals_mark = mark
+        now = self.clock()
+        self._seen = {k for k in self._seen
+                      if (homework.parse_ts(k[0]) or now) > now - homework.STALE}
+        ticks = homework.new_ticks(lines, now, self._seen)
+        if not ticks:
+            return 0
+        token = self._token()
+        if token is None:
+            self._signals_mark = None
+            return 0
+        client = Client(self.ha_url, token, self.transport)
+        try:
+            items = client.todo_items(self.homework_entity, homework.STATUSES)
+        except HAError as err:
+            log.info("%s %s; homework ticks wait for the next poll", self.homework_entity, err)
+            self._signals_mark = None
+            return 0
+        known = {k for k, _, _ in homework.keyed(items)}
+        applied = 0
+        for key, item, status in ticks:
+            if item not in known:
+                log.info("homework tick for %r, which is not on %s; ignored", item, self.homework_entity)
+                self._seen.add(key)
+                continue
+            try:
+                client.set_todo_status(self.homework_entity, item, status)
+            except HAError as err:
+                log.info("%s update %s; trying again on the next poll", self.homework_entity, err)
+                self._signals_mark = None
+                break
+            self._seen.add(key)
+            applied += 1
+        if applied:
+            try:
+                items = client.todo_items(self.homework_entity, homework.STATUSES)
+            except HAError as err:
+                log.info("%s %s; the pane catches up next cycle", self.homework_entity, err)
+                return applied
+            self._write_homework(self._homework_name or self.homework_entity, items, now)
+        return applied
 
     def _token(self):
         """The token, read each cycle; None (logged once) while it is missing or empty."""
@@ -195,12 +299,12 @@ class Producer:
         self.forecasts[kind] = (now, entity_id, entries)
         return entries
 
-    def _write(self, pane_id, title, page, now):
+    def _write(self, pane_id, title, page, now, extra=()):
         pane_dir = os.path.join(self.panes_dir, pane_id)
         manifest_path = os.path.join(pane_dir, "manifest.json")
         if not self._ours(manifest_path, pane_id):
             return
-        files = [("pane.html", page),
+        files = [("pane.html", page)] + list(extra) + [
                  ("manifest.json", json.dumps({
                      "schema": 1,
                      "class": PANE_CLASS,

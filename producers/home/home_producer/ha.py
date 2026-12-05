@@ -88,10 +88,11 @@ class Client:
             raise HAError("the %s forecast for %s is not a list" % (kind, entity_id))
         return [f for f in forecast if isinstance(f, dict)]
 
-    def todo_items(self, entity_id):
-        """``todo.get_items`` for one list: its open (``needs_action``) items, in the list's order."""
+    def todo_items(self, entity_id, statuses=("needs_action",)):
+        """``todo.get_items`` for one list: its items with one of ``statuses``
+        (open ones, ``needs_action``, by default), in the list's order."""
         doc = self._call("POST", "/api/services/todo/get_items?return_response",
-                         {"entity_id": entity_id, "status": ["needs_action"]})
+                         {"entity_id": entity_id, "status": list(statuses)})
         try:
             items = doc["service_response"][entity_id]["items"]
         except (KeyError, TypeError):
@@ -99,6 +100,13 @@ class Client:
         if not isinstance(items, list):
             raise HAError("the items of %s are not a list" % entity_id)
         return [i for i in items if isinstance(i, dict)]
+
+    def set_todo_status(self, entity_id, item, status):
+        """``todo.update_item``: set one item's status (``needs_action`` or
+        ``completed``). ``item`` is the item's uid (or its summary, which Home
+        Assistant also accepts). The producer's only write (ADR-0025)."""
+        self._call("POST", "/api/services/todo/update_item",
+                   {"entity_id": entity_id, "item": item, "status": status})
 
     def _call(self, method, path, payload=None):
         headers = {"Authorization": "Bearer " + self.token, "Accept": "application/json",
