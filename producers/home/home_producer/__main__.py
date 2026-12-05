@@ -12,6 +12,7 @@ import time
 from datetime import datetime
 
 from .producer import DEFAULT_TZ, DEFAULT_URL, Producer
+from .homework import DEFAULT_ENTITY as DEFAULT_HOMEWORK
 from .shopping import DEFAULT_ENTITY as DEFAULT_SHOPPING
 
 
@@ -25,7 +26,8 @@ def parse_ts(value):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="home_producer",
-        description="Keep the home, weather and shopping panes on the bus from Home Assistant.",
+        description="Keep the home, weather, shopping and homework panes on the bus "
+                    "from Home Assistant.",
     )
     parser.add_argument("--webroot", required=True,
                         help="directory served at http://pub.lan (holds viewport/)")
@@ -41,6 +43,9 @@ def main(argv=None):
     parser.add_argument("--shopping", default=DEFAULT_SHOPPING, metavar="ENTITY_ID",
                         help="the todo list for the shopping pane (default %(default)s; "
                              "an empty value turns the pane off)")
+    parser.add_argument("--homework", default=DEFAULT_HOMEWORK, metavar="ENTITY_ID",
+                        help="the todo list for the homework pane (default: none, "
+                             "so no homework pane)")
     parser.add_argument("--hide", action="append", default=[], metavar="ENTITY_ID",
                         help="leave this entity off the home pane (repeatable)")
     parser.add_argument("--tz", default=DEFAULT_TZ,
@@ -59,7 +64,8 @@ def main(argv=None):
                         format="%(levelname)s %(message)s")
     clock = (lambda: args.now) if args.now else None
     producer = Producer(args.webroot, args.token_file, args.ha_url, args.weather, args.hide,
-                        args.tz, clock=clock, shopping_entity=args.shopping)
+                        args.tz, clock=clock, shopping_entity=args.shopping,
+                        homework_entity=args.homework)
     while True:
         failed = False
         try:

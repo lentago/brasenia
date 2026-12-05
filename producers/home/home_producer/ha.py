@@ -88,10 +88,11 @@ class Client:
             raise HAError("the %s forecast for %s is not a list" % (kind, entity_id))
         return [f for f in forecast if isinstance(f, dict)]
 
-    def todo_items(self, entity_id):
-        """``todo.get_items`` for one list: its open (``needs_action``) items, in the list's order."""
+    def todo_items(self, entity_id, statuses=("needs_action",)):
+        """``todo.get_items`` for one list: its items with one of ``statuses``
+        (open ones, ``needs_action``, by default), in the list's order."""
         doc = self._call("POST", "/api/services/todo/get_items?return_response",
-                         {"entity_id": entity_id, "status": ["needs_action"]})
+                         {"entity_id": entity_id, "status": list(statuses)})
         try:
             items = doc["service_response"][entity_id]["items"]
         except (KeyError, TypeError):

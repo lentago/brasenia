@@ -26,11 +26,12 @@ class FakeHA:
 
     def __init__(self, states_doc=None, token=TOKEN, todo=None):
         self.states = states() if states_doc is None else states_doc
-        # todo: (entity_id, friendly name, items) for a shopping list, or None for no list
+        # todo: (entity_id, friendly name, items) for one todo list, a list of
+        # such tuples for several, or None for no list
         self.todo = todo
-        if todo:
-            self.states = self.states + [{"entity_id": todo[0], "state": str(len(todo[2])),
-                                          "attributes": {"friendly_name": todo[1]}}]
+        for entity_id, name, items in self.lists().values():
+            self.states = self.states + [{"entity_id": entity_id, "state": str(len(items)),
+                                          "attributes": {"friendly_name": name}}]
         self.todo_status = 200
         self.token = token
         self.calls = []
@@ -53,10 +54,25 @@ class FakeHA:
         if method == "POST" and "/api/services/todo/get_items?return_response" in url and self.todo:
             if self.todo_status != 200:
                 return self.todo_status, b"{}"
-            entity_id = json.loads(body)["entity_id"]
+            payload = json.loads(body)
+            entity_id = payload["entity_id"]
+            if entity_id not in self.lists():
+                return 404, b"{}"
+            # Like Home Assistant, answer only the items with a status asked for.
+            wanted = payload.get("status")
+            items = [i for i in self.lists()[entity_id][2]
+                     if wanted is None or not isinstance(i, dict)
+                     or i.get("status", "needs_action") in wanted]
             return 200, json.dumps({"changed_states": [], "service_response": {
-                entity_id: {"items": self.todo[2]}}}).encode("utf-8")
+                entity_id: {"items": items}}}).encode("utf-8")
         return 404, b"{}"
+
+    def lists(self):
+        """``{entity_id: (entity_id, name, items)}`` for the todo lists this house has."""
+        if not self.todo:
+            return {}
+        todo = [self.todo] if isinstance(self.todo, tuple) else self.todo
+        return {t[0]: t for t in todo}
 
     def forecast_calls(self):
         return [c for c in self.calls if c[0] == "POST" and "/weather/" in c[1]]

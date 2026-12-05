@@ -77,7 +77,8 @@ is governed, not in a pipeline. Each row links to the evidence in this checkout.
   [`producers/family-brief/`](producers/family-brief/), which turns the
   morning Family Brief into a today-and-tomorrow pane and a this-week pane;
   [`producers/home/`](producers/home/), which turns Home Assistant's states
-  into a home pane, a weather pane and a shopping-list pane; and
+  into a home pane, a weather pane and a shopping-list pane, and, when a
+  homework list is named, a kid-facing homework checklist pane; and
   [`producers/fleet/`](producers/fleet/), which shows the claytonia bullpen's
   workers, queue, runs and agent PRs; and
   [`producers/prs/`](producers/prs/), which shows the org's pull requests as a

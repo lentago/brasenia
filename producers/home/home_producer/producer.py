@@ -1,11 +1,12 @@
-"""One producer cycle: Home Assistant's states in, the home, weather and shopping panes out.
+"""One producer cycle: Home Assistant's states in, the home, weather, shopping and homework panes out.
 
 Contracts (docs/concept.md, Contracts v1): the panes live at
-``viewport/panes/home/``, ``viewport/panes/weather/`` and
-``viewport/panes/shopping/``, a new pane is built
+``viewport/panes/home/``, ``viewport/panes/weather/``,
+``viewport/panes/shopping/`` and ``viewport/panes/homework/`` (only when a
+homework list is named), a new pane is built
 in ``staging/`` and renamed in whole (ADR-0022), an existing one rewritten
 ``x.partial`` → ``x`` with ``manifest.json`` last, and a pane another author
-owns is left alone. All three are resting panes (``ambient``) the household can make
+owns is left alone. All of them are resting panes (``ambient``) the household can make
 the default from the Roku remote (#83, #86).
 
 When Home Assistant can't be read (no token yet, a rejected token, the
@@ -24,10 +25,10 @@ import shutil
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from . import home, shopping, weather
+from . import home, homework, shopping, weather
 from .ha import Client, HAError, urllib_transport
 
-HOME_ID, WEATHER_ID, SHOPPING_ID = "home", "weather", "shopping"
+HOME_ID, WEATHER_ID, SHOPPING_ID, HOMEWORK_ID = "home", "weather", "shopping", "homework"
 PANE_CLASS = "ambient"
 TTL_MINUTES = 10
 AUTHOR = "home-producer@pub"
@@ -106,13 +107,14 @@ def remove_pane(bus, pane_dir):
 class Producer:
     def __init__(self, webroot, token_file, ha_url=DEFAULT_URL, weather_entity=None, hide=(),
                  tz=DEFAULT_TZ, transport=urllib_transport, clock=None,
-                 shopping_entity=shopping.DEFAULT_ENTITY):
+                 shopping_entity=shopping.DEFAULT_ENTITY, homework_entity=homework.DEFAULT_ENTITY):
         self.bus = os.path.join(webroot, "viewport")
         self.panes_dir = os.path.join(self.bus, "panes")
         self.token_file = token_file
         self.ha_url = ha_url
         self.weather_entity = weather_entity
         self.shopping_entity = shopping_entity
+        self.homework_entity = homework_entity
         self.hide = frozenset(hide)
         self.tz = ZoneInfo(tz)
         self.transport = transport
@@ -133,6 +135,7 @@ class Producer:
             return
         self._write(HOME_ID, home.TITLE, home.render_home(home.summarize(states, self.hide), now, self.tz), now)
         self._shopping(client, states, now)
+        self._homework(client, states, now)
         entity = weather.pick(states, self.weather_entity)
         if entity is None:
             log.info("no %s; no weather pane", self.weather_entity or "weather entity")
@@ -162,6 +165,28 @@ class Producer:
         name = (entity.get("attributes") or {}).get("friendly_name") or self.shopping_entity
         self._write(SHOPPING_ID, shopping.TITLE,
                     shopping.render_shopping(name, items, now, self.tz), now)
+
+    def _homework(self, client, states, now):
+        """The homework pane from the list's open and finished items. Off
+        unless ``--homework`` names a list; a named list that isn't there: no
+        pane. A failed read changes nothing, so the pane leaves the bus at its
+        TTL rather than show an old list."""
+        if not self.homework_entity:
+            self._remove(HOMEWORK_ID)
+            return
+        entity = next((s for s in states if s["entity_id"] == self.homework_entity), None)
+        if entity is None:
+            log.info("no %s; no homework pane", self.homework_entity)
+            self._remove(HOMEWORK_ID)
+            return
+        try:
+            items = client.todo_items(self.homework_entity, homework.STATUSES)
+        except HAError as err:
+            log.info("%s %s; leaving the homework pane to its TTL", self.homework_entity, err)
+            return
+        name = (entity.get("attributes") or {}).get("friendly_name") or self.homework_entity
+        self._write(HOMEWORK_ID, homework.TITLE,
+                    homework.render_homework(name, items, now, self.tz), now)
 
     def _token(self):
         """The token, read each cycle; None (logged once) while it is missing or empty."""
