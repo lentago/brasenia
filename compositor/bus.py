@@ -211,10 +211,12 @@ def tick(webroot, url_base, state, now, log=print, tz=None, link_panes=False):
     brief = _brief(p["briefing"], p["briefing_manifest"])
     brief_ok, brief_why = settings.brief_usable(brief, eff, now)
     default_pane = eff["default.pane"]
+    hidden = settings.hidden(eff)
     pointer, new_state = rubric.decide(
         entries, now, state, brief_present=brief_ok, url_base=url_base,
         priority=priority, briefing_title=brief["title"],
-        default_pane=default_pane, link_panes=link_panes, brief_rev=brief["rev"])
+        default_pane=default_pane, link_panes=link_panes, brief_rev=brief["rev"],
+        hidden=hidden)
 
     old_skipped = state.get("skipped") or {}
     for pane_id, reason in sorted(new_state["skipped"].items()):
@@ -236,10 +238,13 @@ def tick(webroot, url_base, state, now, log=print, tz=None, link_panes=False):
         save_state(p["state"], new_state)
     write_settings(p["settings"], settings.document(eff, overrides, history), log)
     rows = rubric.explain(entries, now, pointer, priority, default_pane=default_pane,
-                          link_panes=link_panes, arrivals=new_state["arrivals"])
+                          link_panes=link_panes, arrivals=new_state["arrivals"],
+                          hidden=hidden)
     resting = [(r["id"], r["title"]) for r in rows
                if r.get("class") == "ambient" and r["status"] in ("showing", "outranked")]
-    page, key = configure.render(eff, overrides, url_base, resting, link_panes)
+    panes = [{"id": r["id"], "title": r["title"], "class": r["class"], "status": r["status"]}
+             for r in rows if r["status"] in ("showing", "outranked", "hidden")]
+    page, key = configure.render(eff, overrides, url_base, resting, link_panes, panes)
     _write_if_changed(p["configure"], page, key, configure.key_of)
     view = {"effective": eff, "overrides": overrides, "history": history,
             "brief_ok": brief_ok, "brief_why": brief_why, "link_panes": link_panes}

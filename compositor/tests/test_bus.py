@@ -369,7 +369,7 @@ class Bus(unittest.TestCase):
         with open(self.p["board"], encoding="utf-8") as f:
             page = f.read()
         self.assertIn("Standing slot prs set to Open PRs (https://github.com/pulls)", page)
-        self.assertIn("Every setting is at its default. 1 standing slot.", page)
+        self.assertIn("No setting is overridden. 1 standing slot.", page)
         self.signal({"ts": rubric.iso(T0), "id": "link.prs", "action": "undo"})
         self.tick(state, 5)
         with open(self.p["board"], encoding="utf-8") as f:

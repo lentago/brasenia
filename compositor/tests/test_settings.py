@@ -214,6 +214,47 @@ class StandingSlots(unittest.TestCase):
         self.assertIn("No standing slots.", page)
         self.assertIn("Link panes are on.", page)
 
+    def test_hide_setting_validates_and_undoes(self):
+        with open(self.log, "w") as f:
+            for rec in ({"id": "hide.pr-board", "action": "set", "label": "1"},
+                        {"id": "hide.bad", "action": "set", "label": "yes"},
+                        {"id": "hide.gone", "action": "set", "label": "1"},
+                        {"id": "hide.gone", "action": "undo"}):
+                f.write(json.dumps(rec) + "\n")
+        overrides, history = settings.load(self.log)
+        self.assertEqual(settings.hidden(settings.effective(overrides)), {"pr-board"})
+        self.assertIn("undo shows it again", next(h for h in history if h["key"] == "hide.bad")["error"])
+
+    def test_hidden_pane_leaves_the_ranking_but_alerts_stay(self):
+        def entry(pid, cls):
+            return {"id": pid, "files": ["manifest.json", "pane.html"], "rev": "r",
+                    "manifest": {"class": cls, "title": pid, "created": rubric.iso(T0),
+                                 "ttl_minutes": 10, "author": "t"}}
+        panes = [entry("a-focus", "focus"), entry("b-alert", "alert"), entry("c-ambient", "ambient")]
+        hidden = frozenset({"a-focus", "b-alert"})
+        pointer, _ = rubric.decide(panes, T0, {}, hidden=hidden)
+        self.assertEqual(pointer["pane"], "b-alert")      # an alert is never hidden
+        pointer, _ = rubric.decide(panes[:1] + panes[2:], T0, {}, hidden=hidden)
+        self.assertEqual(pointer["pane"], "c-ambient")
+        rows = {r["id"]: r for r in rubric.explain(panes, T0, pointer, hidden=hidden)}
+        self.assertEqual(rows["a-focus"]["status"], "hidden")
+        self.assertNotEqual(rows["b-alert"]["status"], "hidden")
+
+    def test_configurator_offers_hide_and_show(self):
+        overrides = {"hide.pr-board": True}
+        panes = [{"id": "pr-board", "title": "PRs", "class": "ambient", "status": "hidden"},
+                 {"id": "family", "title": "Family", "class": "ambient", "status": "showing"},
+                 {"id": "fire", "title": "Fire", "class": "alert", "status": "outranked"}]
+        page, _ = configure.render(settings.effective(overrides), overrides, panes=panes)
+        self.assertIn('data-id="pr-board" data-hide="0">Show</button>', page)
+        self.assertIn('data-id="family" data-hide="1">Hide</button>', page)
+        self.assertNotIn('data-id="fire"', page)
+        self.assertIn("alerts always show", page)
+        current = re.search(r"const CURRENT = (\{.*?\}), DEFAULTS", page).group(1)
+        self.assertNotIn("hide.", current)
+        page, _ = configure.render(settings.effective({"hide.old": True}), {"hide.old": True})
+        self.assertIn("not live now", page)
+
 
 if __name__ == "__main__":
     unittest.main()

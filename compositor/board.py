@@ -59,7 +59,7 @@ td.id { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 14p
 .badge { display: inline-block; padding: 0 8px; border-radius: 6px; font-size: 13px;
   font-weight: 600; background: #22332a; white-space: nowrap; }
 .badge.showing { background: #e0a81c; color: #1b1405; }
-.badge.expired, .badge.writing, .badge.off { background: #1f2e26; color: #8fa89a; }
+.badge.expired, .badge.writing, .badge.off, .badge.hidden { background: #1f2e26; color: #8fa89a; }
 .badge.malformed, .badge.invalid { background: #4a1f1f; color: #f3b1a8; }
 ul.rules { margin: 0; padding-left: 20px; }
 ul.rules li { margin: 4px 0; }
@@ -291,12 +291,14 @@ def _settings(view, now, tz, url_base):
         rows.append('<tr class="%s"><td>%s</td><td>%s</td><td>%s</td></tr>'
                     % ("overridden" if key in overrides else "", e(label), e(show(key, eff[key])),
                        e(show(key, defaults[key]))))
-    fixed = [k for k in overrides if k in settings.SPEC]   # standing slots are not overrides
+    fixed = [k for k in overrides if k in settings.SPEC]   # slots and hidden panes are not overrides
     slots = len(settings.links(eff))
-    out = ['<p class="muted">%s%s <a href="%s/viewport/configure.html">Change them</a>.</p>'
+    hid = settings.hidden(eff)
+    out = ['<p class="muted">%s%s%s <a href="%s/viewport/configure.html">Change them</a>.</p>'
            % ("%d override%s in force." % (len(fixed), "" if len(fixed) == 1 else "s")
-              if fixed else "Every setting is at its default.",
+              if fixed else "No setting is overridden.",
               " %d standing slot%s." % (slots, "" if slots == 1 else "s") if slots else "",
+              " %d hidden pane%s." % (len(hid), "" if len(hid) == 1 else "s") if hid else "",
               e(url_base)),
            '<div class="scroll"><table><thead><tr><th>setting</th><th>now</th><th>default</th>'
            '</tr></thead><tbody>%s</tbody></table></div>' % "".join(rows)]
@@ -310,11 +312,17 @@ def _settings(view, now, tz, url_base):
             label = settings.SPEC[h["key"]][2] if h["key"] in settings.SPEC else str(h["key"])
             if settings.is_link(h["key"]):
                 label = "Standing slot %s" % h["key"][len(settings.LINK_PREFIX):]
+            elif settings.is_hide(h["key"]):
+                label = "Pane %s" % h["key"][len(settings.HIDE_PREFIX):]
             if h["error"]:
                 what = '<span class="rejected">rejected %s %s: %s</span>' % (
                     e(str(h["action"])), e(label), e(h["error"]))
             elif h["action"] == "undo":
-                what = ("%s removed" if settings.is_link(h["key"]) else "%s back to its default") % e(label)
+                what = ("%s removed" if settings.is_link(h["key"]) else
+                        "%s shown again" if settings.is_hide(h["key"]) else
+                        "%s back to its default") % e(label)
+            elif settings.is_hide(h["key"]):
+                what = "%s hidden" % e(label)
             elif settings.is_link(h["key"]):
                 what = "%s set to %s (%s)" % (e(label), e(h["value"]["title"]), e(h["value"]["source"]["url"]))
             else:
