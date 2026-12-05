@@ -9,7 +9,10 @@ producer, holds a credential. Amended by
 [ADR-0017](0017-grafana-panes-rendered-on-pub.md): the grafana producer holds
 a second, a Viewer token for Grafana Cloud. Amended by
 [ADR-0021](0021-a-public-read-only-github-token-on-pub.md): the prs and focus
-producers share a third, a public-read-only GitHub token.
+producers share a third, a public-read-only GitHub token. Extended
+(2026-12-05, [#151](https://github.com/lentago/brasenia/issues/151)): the home
+producer makes a third read call with the same token, `todo.get_items` on the
+household's shopping list, for the `shopping` resting pane.
 
 ## Context
 
@@ -39,9 +42,9 @@ Assistant**, and he approved a **read-only mount** of the job queue on pub.
 - **The home producer reads Home Assistant's REST API with a long-lived
   token.** The token is a systemd credential of `brasenia-home.service`
   alone (`LoadCredential=` from a root-only file on pub), never in git, on
-  the share, in a log or on a page. The producer makes two read calls:
-  `GET /api/states`, and `weather.get_forecasts`, a service that only
-  answers. The token belongs to a dedicated, non-admin Home Assistant user,
+  the share, in a log or on a page. The producer makes only read calls:
+  `GET /api/states`, and `weather.get_forecasts` and (since #151)
+  `todo.get_items`, services that only answer. The token belongs to a dedicated, non-admin Home Assistant user,
   so it can be revoked without touching anyone's own login. Until the token
   is seeded, the unit is skipped, not failing.
 - **The fleet producer reads the job queue through a read-only bind mount**

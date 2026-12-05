@@ -7,7 +7,7 @@ and windows, locks, water), `<webroot>/viewport/panes/weather/` (now, the
 next day by the hour, the coming days) and `<webroot>/viewport/panes/shopping/`
 (what is still to buy on the household's shopping list).
 
-**Why bother:** these are two of the positions on the resting-pane ladder
+**Why bother:** these are three of the positions on the resting-pane ladder
 ([#86](https://github.com/lentago/brasenia/issues/86)) that the Roku remote's
 Left/Right picks the household's default from
 ([ADR-0013](../../docs/adr/0013-the-remote-sets-the-default-resting-pane.md)).
