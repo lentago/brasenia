@@ -1,9 +1,9 @@
 """A small Home Assistant REST client: all states, and a weather entity's forecasts.
 
 The token is sent as a bearer header and never logged or rendered. Home
-Assistant has no read-only role, so the producer keeps to two read calls:
-``GET /api/states`` and ``weather.get_forecasts``, a service that only
-answers (``?return_response``) and changes nothing.
+Assistant has no read-only role, so the producer keeps to read calls:
+``GET /api/states``, plus ``weather.get_forecasts`` and ``todo.get_items``,
+services that only answer (``?return_response``) and change nothing.
 
 Requests to an ``http://`` URL go over IPv4 when the host has an IPv4
 address (#88). A Home Assistant user marked "Can only log in from the local
@@ -87,6 +87,18 @@ class Client:
         if not isinstance(forecast, list):
             raise HAError("the %s forecast for %s is not a list" % (kind, entity_id))
         return [f for f in forecast if isinstance(f, dict)]
+
+    def todo_items(self, entity_id):
+        """``todo.get_items`` for one list: its open (``needs_action``) items, in the list's order."""
+        doc = self._call("POST", "/api/services/todo/get_items?return_response",
+                         {"entity_id": entity_id, "status": ["needs_action"]})
+        try:
+            items = doc["service_response"][entity_id]["items"]
+        except (KeyError, TypeError):
+            raise HAError("no items for %s" % entity_id) from None
+        if not isinstance(items, list):
+            raise HAError("the items of %s are not a list" % entity_id)
+        return [i for i in items if isinstance(i, dict)]
 
     def _call(self, method, path, payload=None):
         headers = {"Authorization": "Bearer " + self.token, "Accept": "application/json",
