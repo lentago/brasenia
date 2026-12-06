@@ -86,6 +86,11 @@ change goes.
   caught (closes a peek, never exits the channel). A Timer restarts with
   `control = "start"` alone; "stop" then "start" in one callback left it
   stopped on Roku OS 15.3.
+- **Testing in a browser first**: `preview/serve.py` (see
+  [preview/README.md](preview/README.md)) runs the app in brs-engine with the
+  keyboard as the remote. It serves sample data unless given `--live`, and
+  sends ticks to pub only with `--live-writes`, which changes the wall: ask
+  Chris before using that flag.
 - **Testing on the device**: `ROKU_IP=192.168.139.21 scripts/deploy-roku.sh`
   sideloads one screen; ECP `POST :8060/keypress/<Key>` presses remote keys; `GET
   :8060/query/sgnodes/all` dumps the live scene graph (node visibility, Poster
