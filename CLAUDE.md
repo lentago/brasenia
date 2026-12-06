@@ -43,7 +43,9 @@ change goes.
   - **Basement:** TCL 75R7D Roku TV, `192.168.139.190` (Firewalla
     reservation).
   - **Upstairs:** Philips 43PUL7975/F7 (P511X) Roku TV on Wi-Fi,
-    `192.168.139.112` (Firewalla reservation). Its installer answered HTTP 577
+    `192.168.139.112` (Firewalla reservation). 4K confirmed 2026-12-05 by
+    `query/media-player`: it plays the HEVC stream with `error="false"`
+    (its `ui-resolution` reads 1080p, as on the other two). Its installer answered HTTP 577
     ("connected to internet, and running most recent software version") until
     a System restart, though it was online and current; restart before
     debugging further.
