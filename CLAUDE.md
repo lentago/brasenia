@@ -37,11 +37,16 @@ change goes.
 - **Deploying the Roku app** needs `ROKU_IP` and `ROKU_DEV_PASS` in the
   environment. Never commit the password; never bake either into the script.
   `ROKU_IP` takes several addresses separated by spaces, and the script
-  sideloads each one. The screens, both 4K:
+  sideloads each one. The screens, all 4K:
   - **Office:** Streaming Stick Plus 3830R on a 4K display, `192.168.139.21`
     (Firewalla reservation).
   - **Basement:** TCL 75R7D Roku TV, `192.168.139.190` (Firewalla
     reservation).
+  - **Upstairs:** Philips 43PUL7975/F7 (P511X) Roku TV on Wi-Fi,
+    `192.168.139.112` (Firewalla reservation). Its installer answered HTTP 577
+    ("connected to internet, and running most recent software version") until
+    a System restart, though it was online and current; restart before
+    debugging further.
 
   They share one dev password, which Chris keeps in
   `~/.config/brasenia/roku-dev.env` (mode 600). Source it with
