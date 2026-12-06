@@ -80,3 +80,124 @@ class Png(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Requests(unittest.TestCase):
+    """The handler's routing, against a real server on a free port.
+
+    Upstream is an address nothing listens on, so any request that reached it
+    would come back 502: a 200 proves the request stayed here.
+    """
+
+    UNREACHABLE = "http://127.0.0.1:9"
+
+    def start(self, *flags):
+        import argparse
+        import http.server
+        import threading
+
+        args = argparse.Namespace(
+            port=0,
+            bind="127.0.0.1",
+            live="--live" in flags,
+            live_writes="--live-writes" in flags,
+            allow_host=["preview.lan"],
+            verbose=False,
+        )
+        handler = serve.make_handler(args, self.UNREACHABLE, self.UNREACHABLE)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.port = server.server_address[1]
+        return handler
+
+    def request(self, method, path, body=None, headers=None):
+        import http.client
+
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request(method, path, body=body, headers=headers or {})
+        resp = conn.getresponse()
+        return resp.status, resp.read()
+
+    def tick(self, origin=True, host=None, ctype="application/json"):
+        host = host or f"127.0.0.1:{self.port}"
+        headers = {"Host": host, "Content-Type": ctype}
+        if origin is True:
+            headers["Origin"] = f"http://{host}"
+        elif origin:
+            headers["Origin"] = origin
+        body = b'{"id": "sample-1", "action": "done", "label": "x"}'
+        return self.request("POST", "/pub/api/signals/homework", body, headers)
+
+    def test_default_ticks_stay_here(self):
+        handler = self.start()
+        self.assertEqual(self.tick()[0], 200)
+        self.assertTrue(handler.sample.items[0]["done"])
+
+    def test_live_ticks_stay_here_without_live_writes(self):
+        handler = self.start("--live")
+        self.assertEqual(self.tick()[0], 200)
+        self.assertTrue(handler.sample.items[0]["done"])
+
+    def test_live_writes_go_upstream(self):
+        handler = self.start("--live", "--live-writes")
+        self.assertEqual(self.tick()[0], 502)
+        self.assertFalse(handler.sample.items[0]["done"])
+
+    def test_tick_from_another_site_is_refused(self):
+        handler = self.start("--live", "--live-writes")
+        self.assertEqual(self.tick(origin="http://example.com")[0], 403)
+        self.assertFalse(handler.sample.items[0]["done"])
+
+    def test_tick_must_be_json(self):
+        self.start()
+        self.assertEqual(self.tick(ctype="text/plain")[0], 415)
+
+    def test_client_without_origin_may_tick(self):
+        self.start()
+        self.assertEqual(self.tick(origin=None)[0], 200)
+
+    def test_unknown_signal_namespace_is_refused(self):
+        self.start()
+        status, _ = self.request(
+            "POST",
+            "/pub/api/signals/other",
+            b"{}",
+            {"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 404)
+
+    def test_rebound_host_name_is_refused(self):
+        self.start()
+        status, _ = self.request(
+            "GET", "/app.zip", headers={"Host": "evil.example:8000"}
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(self.tick(host="evil.example:8000")[0], 403)
+
+    def test_allowed_names_and_addresses_pass(self):
+        self.start()
+        for host in ("localhost:8000", "192.168.1.5:8000", "[::1]:8000", "preview.lan"):
+            with self.subTest(host=host):
+                status, _ = self.request("GET", "/preview.json", headers={"Host": host})
+                self.assertEqual(status, 200)
+
+    def test_live_reads_only_what_the_app_reads(self):
+        self.start("--live")
+        for path in (
+            "/pub/api/states",
+            "/pub/",
+            "/stream/admin",
+            "/stream/../etc.m3u8",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("GET", path)[0], 404)
+        for path in (
+            "/pub/viewport/panes/homework/items.json",
+            "/stream/peek/index.json",
+            "/stream/master.m3u8",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("GET", path)[0], 502)

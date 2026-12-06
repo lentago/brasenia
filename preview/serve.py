@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import ipaddress
 import json
 import re
 import struct
@@ -128,6 +129,36 @@ PEEK_COLORS = {
 }
 
 
+# The only upstream paths the app reads. Anything else gets a 404, so --live
+# never turns this server into an open door to pub or LXC 118.
+LIVE_PUB_GETS = {"/viewport/panes/homework/items.json"}
+LIVE_STREAM_GET = re.compile(
+    r"/(?:peek/[\w-]+\.(?:json|png|jpg|webp)|[\w/-]+\.(?:m3u8|ts|m4s|mp4|aac|vtt))"
+)
+SIGNAL_POST = re.compile(r"/api/signals/(homework|rubric)")
+HOST_HEADER = re.compile(r"(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(?::(\d{1,5}))?")
+
+
+def host_ok(host_header: str, allowed: set[str]) -> bool:
+    """Whether a request's Host is one this preview answers to.
+
+    localhost and IP literals pass; any other name must be listed with
+    --allow-host. This stops DNS rebinding: a page on someone else's domain
+    that resolves to this machine still sends its own name as Host.
+    """
+    m = HOST_HEADER.fullmatch(host_header or "")
+    if not m:
+        return False
+    name = m.group(1).strip("[]").lower()
+    if name == "localhost" or name in allowed:
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
 def baked_urls(scene_xml: str) -> tuple[str, str]:
     """The stream host and pub URLs VideoScene.xml returns from host() and pub()."""
     found = {}
@@ -199,6 +230,7 @@ class Sample:
 def make_handler(args: argparse.Namespace, host: str, pub: str):
     sample = Sample()
     upstream = {"/stream": host, "/pub": pub}
+    allowed = {h.lower() for h in getattr(args, "allow_host", None) or []}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "brasenia-preview"
@@ -249,7 +281,18 @@ def make_handler(args: argparse.Namespace, host: str, pub: str):
                     502, f"{upstream[prefix]} unreachable: {e}".encode(), "text/plain"
                 )
 
+        def host(self) -> str:
+            return self.headers.get("Host") or f"127.0.0.1:{args.port}"
+
+        def refuse_host(self) -> bool:
+            if host_ok(self.host(), allowed):
+                return False
+            self.send(403, b"unexpected Host (see --allow-host)", "text/plain")
+            return True
+
         def do_GET(self) -> None:
+            if self.refuse_host():
+                return None
             path = self.path.split("?", 1)[0]
             if path in STATIC:
                 file, ctype = STATIC[path]
@@ -261,7 +304,7 @@ def make_handler(args: argparse.Namespace, host: str, pub: str):
                     )
                 return self.send(200, file.read_bytes(), ctype)
             if path == "/app.zip":
-                origin = f"http://{self.headers.get('Host', f'127.0.0.1:{args.port}')}"
+                origin = f"http://{self.host()}"
                 return self.send(200, build_zip(APP, origin), "application/zip")
             if path == "/preview.json":
                 label = (
@@ -274,6 +317,14 @@ def make_handler(args: argparse.Namespace, host: str, pub: str):
             if prefix is None:
                 return self.send(404, b"not found", "text/plain")
             if args.live:
+                bare = rest.split("?", 1)[0]
+                wanted = (
+                    bare in LIVE_PUB_GETS
+                    if prefix == "/pub"
+                    else bool(LIVE_STREAM_GET.fullmatch(bare)) and ".." not in bare
+                )
+                if not wanted:
+                    return self.send(404, b"not a path the app reads", "text/plain")
                 return self.proxy(prefix, rest)
             rest = rest.split("?", 1)[0]
             if prefix == "/pub" and rest == "/viewport/panes/homework/items.json":
@@ -294,8 +345,22 @@ def make_handler(args: argparse.Namespace, host: str, pub: str):
 
         def do_POST(self) -> None:
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if self.refuse_host():
+                return None
+            # Only the preview page may tick, not another site open in the same
+            # browser. Browsers send Origin on every POST, and a JSON body from
+            # another origin would need a CORS preflight, which this server
+            # never grants. (Non-browser clients such as brs-cli send no Origin.)
+            origin = self.headers.get("Origin")
+            ctype = self.headers.get("Content-Type", "")
+            if origin is not None and origin != f"http://{self.host()}":
+                return self.send(
+                    403, b"signals only from the preview page", "text/plain"
+                )
+            if not ctype.startswith("application/json"):
+                return self.send(415, b"signals must be application/json", "text/plain")
             prefix, rest = self.split()
-            m = re.fullmatch(r"/api/signals/([a-z0-9_-]+)", rest)
+            m = SIGNAL_POST.fullmatch(rest)
             if prefix != "/pub" or not m:
                 return self.send(404, b"not found", "text/plain")
             try:
@@ -313,6 +378,7 @@ def make_handler(args: argparse.Namespace, host: str, pub: str):
             if args.verbose:
                 super().log_message(fmt, *a)
 
+    Handler.sample = sample
     return Handler
 
 
@@ -322,7 +388,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument(
         "--bind",
         default="127.0.0.1",
-        help="address to listen on (default 127.0.0.1; 0.0.0.0 for the LAN)",
+        help="address to listen on (default 127.0.0.1; 0.0.0.0 opens it to the LAN)",
+    )
+    p.add_argument(
+        "--allow-host",
+        action="append",
+        metavar="NAME",
+        help="a host name the preview may be opened by, e.g. xubuntu-ws.lan "
+        "(localhost and IP addresses always work; repeatable)",
     )
     p.add_argument(
         "--live",
