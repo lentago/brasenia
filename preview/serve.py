@@ -16,10 +16,11 @@ things:
   system font files: brs-engine 2.7.3 draws no text for those two URIs.
 
 By default /pub and /stream answer from sample data held in memory, and a
-homework tick only changes that sample. With --live, reads go to the real
-pub and LXC 118; ticks and default-pane choices still stay here unless
---live-writes is also given, because a live tick changes the Home Assistant
-list and the wall pane.
+homework tick only changes that sample. The sample stream is a still test
+card (sample/card.ts) repeated as a live HLS stream, so the live view is
+steady. With --live, reads go to the real pub and LXC 118; ticks and
+default-pane choices still stay here unless --live-writes is also given,
+because a live tick changes the Home Assistant list and the wall pane.
 
 Stdlib only (Python 3.11+). Run `npm ci` in this folder first for the engine.
 """
@@ -33,6 +34,7 @@ import json
 import re
 import struct
 import sys
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -57,6 +59,12 @@ STATIC = {
         "application/zip",
     ),
 }
+
+# The sample stream: one still H.264 segment, made by sample/make-card.sh.
+CARD = HERE / "sample/card.ts"
+CARD_SECONDS = 2  # the card's length, as make-card.sh makes it
+CARD_WINDOW = 3  # segments in the playlist, as on LXC 118
+CARD_SEGMENT = re.compile(r"/card-(\d{1,12})\.ts")
 
 FONT_REWRITES = {
     "font:BoldSystemFontFile": "common:/Fonts/Metropolis-SemiBold.ttf",
@@ -213,6 +221,98 @@ def solid_png(rgb: tuple[int, int, int], width: int = 480, height: int = 270) ->
     )
 
 
+def sample_playlist(now: float) -> str:
+    """A live HLS playlist that never ends, every segment the test card.
+
+    The sequence numbers follow the clock, so each reload slides the window on
+    as LXC 118's does. Segment n is the card with its timestamps moved on by
+    n lengths (card_segment), so the stream runs on without a break.
+    """
+    last = int(now // CARD_SECONDS)
+    first = last - CARD_WINDOW + 1
+    lines = [
+        "#EXTM3U",
+        "#EXT-X-VERSION:3",
+        f"#EXT-X-TARGETDURATION:{CARD_SECONDS}",
+        f"#EXT-X-MEDIA-SEQUENCE:{first}",
+    ]
+    for n in range(first, last + 1):
+        lines += [f"#EXTINF:{CARD_SECONDS}.0,", f"card-{n}.ts"]
+    return "\n".join(lines) + "\n"
+
+
+PTS_WRAP = 1 << 33  # MPEG-TS timestamps are 33 bits of a 90 kHz clock
+
+
+def _read_pts(b: bytes | bytearray, i: int) -> int:
+    return (
+        ((b[i] >> 1) & 7) << 30
+        | b[i + 1] << 22
+        | (b[i + 2] >> 1) << 15
+        | b[i + 3] << 7
+        | b[i + 4] >> 1
+    )
+
+
+def _write_pts(b: bytearray, i: int, v: int) -> None:
+    b[i] = (b[i] & 0xF0) | ((v >> 29) & 0x0E) | 1
+    b[i + 1] = (v >> 22) & 0xFF
+    b[i + 2] = ((v >> 14) & 0xFE) | 1
+    b[i + 3] = (v >> 7) & 0xFF
+    b[i + 4] = ((v << 1) & 0xFE) | 1
+
+
+def card_segment(card: bytes, n: int) -> bytes:
+    """The card as segment n: every PCR, PTS and DTS moved on by n lengths.
+
+    Each packet's continuity counter moves on too, by the packets its stream
+    sent in the n copies before. Played back to back, the segments then make
+    one unbroken stream, as a live stream's do. (Repeating the card unchanged,
+    with a discontinuity before each copy, locks up brs-engine 2.7.3's player.)
+    """
+    if len(card) % 188:
+        raise ValueError("card is not whole MPEG-TS packets")
+    shift = n * CARD_SECONDS * 90_000
+    sent: dict[int, int] = {}  # packets with a payload, by PID, in one card
+    for i in range(0, len(card), 188):
+        if card[i] != 0x47:
+            raise ValueError(f"card is not MPEG-TS at byte {i}")
+        if card[i + 3] & 0x10:
+            pid = (card[i + 1] & 0x1F) << 8 | card[i + 2]
+            sent[pid] = sent.get(pid, 0) + 1
+    out = bytearray(card)
+    for i in range(0, len(out), 188):
+        pid = (out[i + 1] & 0x1F) << 8 | out[i + 2]
+        counter = (out[i + 3] + n * sent.get(pid, 0)) & 0x0F
+        out[i + 3] = (out[i + 3] & 0xF0) | counter
+        start = out[i + 1] & 0x40
+        control = (out[i + 3] >> 4) & 3
+        p = i + 4
+        if control & 2:  # adaptation field, which may carry a PCR
+            length = out[p]
+            if length and out[p + 1] & 0x10:
+                q = p + 2
+                base = (
+                    out[q] << 25
+                    | out[q + 1] << 17
+                    | out[q + 2] << 9
+                    | out[q + 3] << 1
+                    | out[q + 4] >> 7
+                )
+                base = (base + shift) % PTS_WRAP
+                out[q : q + 4] = (base >> 1).to_bytes(4, "big")
+                out[q + 4] = ((base & 1) << 7) | (out[q + 4] & 0x7F)
+            p += 1 + length
+        # The start of a PES packet (PAT and PMT start with a pointer field).
+        if start and control & 1 and out[p : p + 3] == b"\x00\x00\x01":
+            flags = out[p + 7]
+            if flags & 0x80:
+                _write_pts(out, p + 9, (_read_pts(out, p + 9) + shift) % PTS_WRAP)
+            if flags & 0x40:
+                _write_pts(out, p + 14, (_read_pts(out, p + 14) + shift) % PTS_WRAP)
+    return bytes(out)
+
+
 class Sample:
     """The in-memory stand-in for pub's homework list."""
 
@@ -338,7 +438,16 @@ def make_handler(args: argparse.Namespace, host: str, pub: str):
                     solid_png(PEEK_COLORS.get(m.group(1), (40, 40, 40))),
                     "image/png",
                 )
-            # No video in sample mode: the app's retry handler tries again every 3 s.
+            if prefix == "/stream" and rest == "/master.m3u8":
+                return self.send(
+                    200,
+                    sample_playlist(time.time()).encode(),
+                    "application/vnd.apple.mpegurl",
+                )
+            m = CARD_SEGMENT.fullmatch(rest)
+            if prefix == "/stream" and m:
+                segment = card_segment(CARD.read_bytes(), int(m.group(1)))
+                return self.send(200, segment, "video/mp2t")
             return self.send(404, b"no sample for this path", "text/plain")
 
         do_HEAD = do_GET

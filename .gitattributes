@@ -1,0 +1,2 @@
+# The preview's test card is an MPEG-TS video segment, not TypeScript.
+preview/sample/*.ts binary linguist-vendored
