@@ -78,6 +78,95 @@ class Png(unittest.TestCase):
         self.assertEqual(int.from_bytes(png[20:24], "big"), 2)
 
 
+def ts_packets(data):
+    """(pid, continuity counter, has payload, PCR, PTS) per packet; None if absent."""
+    out = []
+    for i in range(0, len(data), 188):
+        pid = (data[i + 1] & 0x1F) << 8 | data[i + 2]
+        control = (data[i + 3] >> 4) & 3
+        p, pcr, pts = i + 4, None, None
+        if control & 2:
+            length = data[p]
+            if length and data[p + 1] & 0x10:
+                q = p + 2
+                pcr = int.from_bytes(data[q : q + 4], "big") << 1 | data[q + 4] >> 7
+            p += 1 + length
+        if data[i + 1] & 0x40 and data[p : p + 3] == b"\x00\x00\x01":
+            if data[p + 7] & 0x80:
+                pts = serve._read_pts(data, p + 9)
+        out.append((pid, data[i + 3] & 0x0F, control & 1, pcr, pts))
+    return out
+
+
+class SampleStream(unittest.TestCase):
+    TICKS = serve.CARD_SECONDS * 90_000
+
+    def setUp(self):
+        self.card = serve.CARD.read_bytes()
+
+    def pts(self, data):
+        return [p[4] for p in ts_packets(data) if p[4] is not None]
+
+    def test_playlist_is_a_sliding_live_window(self):
+        text = serve.sample_playlist(100.5)
+        self.assertTrue(text.startswith("#EXTM3U\n"))
+        self.assertIn(f"#EXT-X-TARGETDURATION:{serve.CARD_SECONDS}\n", text)
+        self.assertIn("#EXT-X-MEDIA-SEQUENCE:48\n", text)
+        self.assertEqual(
+            [line for line in text.splitlines() if line.endswith(".ts")],
+            ["card-48.ts", "card-49.ts", "card-50.ts"],
+        )
+        # Live and unbroken: no end, and no discontinuities (they lock up
+        # brs-engine's player).
+        self.assertNotIn("ENDLIST", text)
+        self.assertNotIn("DISCONTINUITY", text)
+        later = serve.sample_playlist(100.5 + serve.CARD_SECONDS)
+        self.assertIn("#EXT-X-MEDIA-SEQUENCE:49\n", later)
+
+    def test_card_is_as_long_as_card_seconds(self):
+        pts = self.pts(self.card)
+        frame = pts[1] - pts[0]
+        self.assertEqual(max(pts) - min(pts) + frame, self.TICKS)
+
+    def test_segment_zero_is_the_card(self):
+        self.assertEqual(serve.card_segment(self.card, 0), self.card)
+
+    def test_segments_run_on_without_a_break(self):
+        a = serve.card_segment(self.card, 41)
+        b = serve.card_segment(self.card, 42)
+        self.assertEqual(min(self.pts(a)), min(self.pts(self.card)) + 41 * self.TICKS)
+        both = self.pts(a + b)
+        self.assertEqual(
+            [y - x for x, y in zip(both, both[1:])], [both[1] - both[0]] * (len(both) - 1)
+        )
+        pcrs = [p[3] for p in ts_packets(a + b) if p[3] is not None]
+        self.assertEqual(pcrs, sorted(pcrs))
+
+    def test_continuity_counters_run_on(self):
+        last = {}
+        for pid, counter, payload, _, _ in ts_packets(
+            b"".join(serve.card_segment(self.card, n) for n in range(5, 9))
+        ):
+            if pid in last:
+                want = (last[pid] + 1) & 0x0F if payload else last[pid]
+                self.assertEqual(counter, want, f"pid {pid}")
+            last[pid] = counter
+
+    def test_timestamps_wrap_at_33_bits(self):
+        n = serve.PTS_WRAP // self.TICKS + 1
+        pts = self.pts(serve.card_segment(self.card, n))
+        self.assertTrue(all(0 <= p < serve.PTS_WRAP for p in pts))
+        self.assertEqual(
+            pts[0], (self.pts(self.card)[0] + n * self.TICKS) % serve.PTS_WRAP
+        )
+
+    def test_not_mpeg_ts_is_refused(self):
+        with self.assertRaises(ValueError):
+            serve.card_segment(b"\x00" * 188, 1)
+        with self.assertRaises(ValueError):
+            serve.card_segment(self.card[:-1], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -201,3 +290,19 @@ class Requests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.request("GET", path)[0], 502)
+
+    def test_sample_mode_plays_the_card(self):
+        self.start()
+        status, body = self.request("GET", "/stream/master.m3u8")
+        self.assertEqual(status, 200)
+        self.assertTrue(body.startswith(b"#EXTM3U"))
+        status, body = self.request("GET", "/stream/card-5.ts")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, serve.card_segment(serve.CARD.read_bytes(), 5))
+        for path in ("/stream/card-x.ts", "/stream/card-1234567890123.ts"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("GET", path)[0], 404)
+
+    def test_live_mode_proxies_the_stream(self):
+        self.start("--live")
+        self.assertEqual(self.request("GET", "/stream/card-5.ts")[0], 502)
