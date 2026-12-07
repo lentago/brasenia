@@ -100,9 +100,6 @@ is governed, not in a pipeline. Each row links to the evidence in this checkout.
   how to use `pane`.
 - `scripts/deploy-roku.sh` — zip + sideload via the Roku dev installer
   (digest auth; credentials via environment, never committed).
-- [`preview/`](preview/README.md) — runs the Roku app in a browser with the
-  keyboard as the remote (brs-engine), on sample data by default, so a change
-  can be checked before a sideload.
 
 ## What's deliberately elsewhere
 
