@@ -1,5 +1,8 @@
 # Preview the Roku app in a browser
 
+*Written with Claude Code (Anthropic), like the rest of this repository: see
+the [README](../README.md).*
+
 Run the brasenia Roku app on a laptop, with the keyboard as the remote, so a
 change can be seen and tested before anyone sideloads it to a TV.
 
@@ -85,7 +88,7 @@ What the preview guards in every mode:
   don't need the stream.
 - **Memory.** While video plays, brs-engine copies every frame, and the page
   can hold several hundred MB at a time. The garbage collector keeps it in
-  bounds (300–930 MB in Chrome 158 over a few minutes).
+  bounds (300–930 MB in Chrome 158, over 90 s of playback).
 - **Fidelity.** brs-engine is a simulator, not a Roku. Expect small rendering
   differences; the TV is still the final check before a release.
 - **Checked browsers.** The test card, checklist, peek and ticks were
