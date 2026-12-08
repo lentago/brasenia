@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import bus
 
+MAX_BACKOFF = 30.0
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
@@ -43,13 +45,31 @@ def main(argv=None):
         print(line, flush=True)
 
     state = bus.load_state(bus.paths(args.webroot)["state"])
+    failures = 0
     try:
         while True:
-            state = bus.tick(args.webroot, args.url_base, state,
-                             datetime.now(timezone.utc), log, tz, args.link_panes)
-            if args.once:
-                return 0
-            time.sleep(args.interval)
+            try:
+                state = bus.tick(args.webroot, args.url_base, state,
+                                 datetime.now(timezone.utc), log, tz,
+                                 args.link_panes)
+            except OSError as e:
+                # A transient NAS error (the webroot mount dropping) must not
+                # end the process: keep the last good state and retry.
+                if args.once:
+                    raise
+                failures += 1
+                if failures == 1:
+                    log("tick failed, will retry: %s" % e)
+            else:
+                if failures:
+                    log("tick recovered after %d failed attempt%s"
+                        % (failures, "" if failures == 1 else "s"))
+                    failures = 0
+                if args.once:
+                    return 0
+            time.sleep(min(args.interval * 2 ** max(failures - 1, 0),
+                           max(MAX_BACKOFF, args.interval))
+                       if failures else args.interval)
     except KeyboardInterrupt:
         return 0
 
