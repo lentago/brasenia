@@ -205,7 +205,8 @@
     "heat",
     "cool",
     "off"
-   ]
+   ],
+   "preset_mode": "none"
   },
   "last_changed": "2026-10-28T20:00:00+00:00",
   "last_updated": "2026-10-28T20:00:00+00:00"
@@ -218,7 +219,8 @@
    "current_temperature": 67.5,
    "temperature": 66,
    "hvac_action": "idle",
-   "current_humidity": 52
+   "current_humidity": 52,
+   "preset_mode": "eco"
   },
   "last_changed": "2026-10-28T20:00:00+00:00",
   "last_updated": "2026-10-28T20:00:00+00:00"
@@ -272,6 +274,144 @@
   "state": "below_horizon",
   "attributes": {
    "friendly_name": "Sun"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "media_player.kitchen",
+  "state": "playing",
+  "attributes": {
+   "friendly_name": "Kitchen",
+   "media_title": "Here Comes the Sun",
+   "media_artist": "The Beatles",
+   "group_members": [
+    "media_player.kitchen",
+    "media_player.dining_room"
+   ]
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "media_player.dining_room",
+  "state": "playing",
+  "attributes": {
+   "friendly_name": "Dining room",
+   "media_title": "Here Comes the Sun",
+   "media_artist": "The Beatles",
+   "group_members": [
+    "media_player.kitchen",
+    "media_player.dining_room"
+   ]
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "media_player.office",
+  "state": "paused",
+  "attributes": {
+   "friendly_name": "Office",
+   "media_title": "Morning Edition",
+   "media_artist": "NPR"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "media_player.basement_tv",
+  "state": "idle",
+  "attributes": {
+   "friendly_name": "Basement TV"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "binary_sensor.family_room_motion",
+  "state": "off",
+  "attributes": {
+   "friendly_name": "Family room motion",
+   "device_class": "motion"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "binary_sensor.office_motion",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Office motion",
+   "device_class": "motion"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "light.kitchen",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Kitchen",
+   "brightness": 153,
+   "entity_id": [
+    "light.kitchen_pendants",
+    "light.kitchen_strip"
+   ]
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "light.kitchen_pendants",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Kitchen pendants",
+   "brightness": 255
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "light.kitchen_strip",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Kitchen strip",
+   "brightness": 102
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "light.family_room",
+  "state": "off",
+  "attributes": {
+   "friendly_name": "Family room",
+   "entity_id": [
+    "light.family_lamp"
+   ]
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "light.family_lamp",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Family lamp",
+   "brightness": 200
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "light.outdoor",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Outdoor",
+   "entity_id": [
+    "light.porch"
+   ]
   },
   "last_changed": "2026-10-28T20:00:00+00:00",
   "last_updated": "2026-10-28T20:00:00+00:00"

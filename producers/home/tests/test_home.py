@@ -42,10 +42,35 @@ class Summarize(unittest.TestCase):
     def test_climate(self):
         by = {c["name"]: c for c in self.groups["climate"]}
         self.assertEqual(by["Downstairs"], {"name": "Downstairs", "current": "69°", "set": "set 69°",
-                                            "action": ("heating", "heat"), "humidity": "50% RH"})
+                                            "action": ("heating", "heat"), "humidity": "50% RH", "preset": ""})
         self.assertEqual(by["Upstairs"]["current"], "68°")       # 67.5 rounds half up
+        self.assertEqual(by["Upstairs"]["preset"], "eco")        # "none" is not worth a word
         self.assertEqual(by["Garage heater"]["action"], ("off", "faint"))
         self.assertEqual(by["Garage heater"]["set"], "")
+
+    def test_motion_lights_and_the_weather(self):
+        self.assertEqual(self.groups["motion"], [("Hall motion", "Motion", "warn"),
+                                                 ("Office motion", "Motion", "warn"),
+                                                 ("Family room motion", "Clear", "muted")])
+        # only groups that are on: a room is one line, not one per bulb, and Family room is off
+        self.assertEqual(self.groups["lights"], [("Kitchen", "60%", ""), ("Outdoor", "On", "")])
+        self.assertEqual(self.groups["weather"], "44° partly cloudy")
+
+    def test_lights_without_groups_are_listed_one_by_one(self):
+        doc = [s for s in states() if s["entity_id"] not in ("light.kitchen", "light.family_room",
+                                                               "light.outdoor")]
+        self.assertEqual(names(home.summarize(doc)["lights"]), ["Family lamp", "Kitchen pendants",
+                                                                "Kitchen strip"])
+
+    def test_now_playing_skips_group_followers_idle_players_and_sorts_playing_first(self):
+        playing = self.groups["playing"]
+        self.assertEqual([(m["name"], m["label"], m["what"]) for m in playing],
+                         [("Kitchen", "Playing", "Here Comes the Sun · The Beatles"),
+                          ("Office", "Paused", "Morning Edition · NPR")])
+
+    def test_no_weather_entity_no_weather_in_the_header(self):
+        doc = [s for s in states() if not s["entity_id"].startswith("weather.")]
+        self.assertEqual(home.summarize(doc)["weather"], "")
 
     def test_hide(self):
         groups = home.summarize(states(), hide=["person.sam", "lock.back_door"])
@@ -80,29 +105,46 @@ class Render(unittest.TestCase):
         self.assertIn("Home Assistant · as of 8:40 PM", page)
 
     def test_header_summary(self):
-        self.assertIn('<div class="summary">2 open · 1 of 3 home</div>', self.render())
+        self.assertIn('<div class="summary">44° partly cloudy · 2 open · 1 of 3 home</div>', self.render())
 
     def test_every_entity_is_on_the_page(self):
         page = self.render()
-        for name in ("Cameras", "Alex", "Robin", "Back door lock", "Downstairs", "Washer leak", "Attic hatch"):
+        for name in ("Cameras", "Alex", "Robin", "Back door lock", "Downstairs", "Attic hatch",
+                     "Hall motion", "Kitchen", "Morning Edition"):
             self.assertIn(name, page)
-        for absent in ("Kiosk", "Living room shade", "Hall motion", "Outdoor temperature"):
+        for absent in ("Kiosk", "Living room shade", "Outdoor temperature", "Dining room", "Basement TV",
+                       "Kitchen pendants", "Family lamp"):
             self.assertNotIn(absent, page)
+
+    def test_quiet_entries_collapse_into_a_count(self):
+        page = self.render()
+        for row in ("5 closed", "1 locked", "All 2 dry", "1 clear"):
+            self.assertIn(">%s<" % row, page)
+        for name in ("Basement door", "Front door lock", "Washer leak", "Family room motion"):
+            self.assertNotIn(name, page)
+        self.assertIn('<span class="preset">eco</span>', page)
+
+    def test_a_wet_sensor_keeps_its_row_beside_the_dry_count(self):
+        doc = states()
+        for s in doc:
+            if s["entity_id"] == "binary_sensor.washer_leak":
+                s["state"] = "on"
+        page = self.render(home.summarize(doc))
+        self.assertIn(">Washer leak<", page)
+        self.assertIn(">1 dry<", page)
 
     def test_a_long_list_ends_in_more_and_leaves_the_others_whole(self):
         groups = home.summarize(states())
-        groups["openings"] = [("Door %02d" % i, "Closed", "muted") for i in range(30)]
-        groups["locks"] = [("Lock %02d" % i, "Locked", "muted") for i in range(30)]
+        groups["openings"] = [("Door %02d" % i, "Open", "warn") for i in range(30)]
+        groups["locks"] = [("Lock %02d" % i, "Unlocked", "") for i in range(30)]
         page = self.render(groups)
-        # the doors column holds (550 - 52) // 38 = 13 rows: 12 doors and "+18 more"
-        self.assertIn("Door 11", page)
-        self.assertNotIn("Door 12", page)
-        self.assertIn('<div class="row more">+18 more</div>', page)
-        # Alarm (2) and People (3) stay whole; Locks gets what is left of column a
-        for name in ("Cameras", "House alarm", "Alex", "Robin", "Sam"):
+        self.assertRegex(page, r'<div class="row more">\+\d+ more</div>')
+        self.assertNotIn("Door 29", page)
+        # column a's 514 px is shared evenly once the small cards are whole: Alarm (128 px) and
+        # Water (90 px) stay whole, People and Locks split the rest and end in "+N more"
+        for name in ("Cameras", "House alarm", "All 2 dry", "Alex", "Lock 00"):
             self.assertIn(name, page)
-        rows = (550 - 3 * 52 - 2 * 12) // 38   # 9 rows for column a's cards
-        self.assertEqual(len(re.findall(r">Lock \d\d<", page)), rows - 2 - 3 - 1)
+        self.assertEqual(len(re.findall(r">Lock \d\d<", page)), 1)
 
     def test_an_empty_house(self):
         page = home.render_home(home.summarize([]), Clock()(), TZ)

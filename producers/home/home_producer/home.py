@@ -14,10 +14,21 @@ Home Assistant without a list to maintain:
 * **Locks**: every ``lock``.
 * **Water**: ``binary_sensor`` entities of class moisture (leak and rain
   sensors). A wet one is red.
+* **Motion**: ``binary_sensor`` entities of class motion or occupancy. One
+  that sees movement is amber.
+* **Lights**: the ``light`` entities that are on, with their brightness. When
+  the house defines light groups (a ``light`` with an ``entity_id`` list), only
+  the groups count, so a room is one line and not one per bulb.
+* **Now playing**: the ``media_player`` entities that are playing or paused,
+  one line per group (a Sonos group's followers are skipped).
+
+The header carries a one-line weather summary from the first ``weather``
+entity; the weather pane has the detail.
 
 ``hide`` drops entity ids the household doesn't want on the wall.
-``render_home`` lays them out in three columns: Alarm, People and Locks;
-Climate (two-line rows) and Water; Doors & windows. Rows are fixed-height
+``render_home`` lays them out in three columns: Alarm, People, Locks and
+Water; Climate (two-line rows) and Now playing; Doors & windows, Motion and
+Lights. Rows are fixed-height
 slots and each column's height is shared out among its cards, so a long list
 ends in "+N more" instead of pushing the others off the band.
 """
@@ -25,6 +36,7 @@ ends in "+N more" instead of pushing the others off the band.
 import html
 
 from .style import AMBER, BLUE, allot, clock, degrees, page, whole
+from .weather import CONDITIONS, pick
 
 TITLE = "Home"
 BAND, BAND_TEXT = "#1b3049", "#c9dbf0"
@@ -33,6 +45,8 @@ ROW_H, CLIMATE_ROW_H, CARD_CHROME, GAP, COLUMN_H = 38, 64, 52, 12, 550
 OPENING_SENSORS = ("door", "garage_door", "window", "opening")
 OPENING_COVERS = ("garage", "door", "gate", "window")
 OFFLINE = ("unavailable", "unknown")
+MOTION = {"on": ("Motion", "warn"), "off": ("Clear", "muted")}
+PLAYING = {"playing": ("Playing", "ok"), "paused": ("Paused", "muted"), "buffering": ("Buffering", "muted")}
 
 ALARM = {
     "disarmed": ("Disarmed", "muted"), "armed_home": ("Armed home", "ok"),
@@ -60,6 +74,13 @@ CSS = """
 .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .col.a { flex: 0 0 570px; }
 .col.b { flex: 0 0 648px; }
+.playing { height: 96px; box-sizing: border-box; padding: 6px 0; border-bottom: 1.5px solid #2a373e;
+  display: grid; grid-template-columns: 1fr auto; grid-template-rows: 42px 42px;
+  align-items: center; column-gap: 18px; }
+.playing .name { font-weight: bold; }
+.playing .what { grid-column: 1 / span 2; color: #9fb0b8; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.preset { color: %(blue)s; }
 .col.c { flex: 1 1 auto; }
 .card { flex: 0 0 auto; }
 .row { height: 57px; box-sizing: border-box; display: flex; align-items: center; gap: 18px;
@@ -76,7 +97,7 @@ CSS = """
 .heat { color: %(heat)s; font-weight: bold; }
 .cool { color: %(cool)s; font-weight: bold; }
 .more { color: #9fb0b8; }
-""" % {"heat": AMBER, "cool": BLUE}
+""" % {"heat": AMBER, "cool": BLUE, "blue": BLUE}
 
 
 def summarize(states, hide=()):
@@ -86,7 +107,9 @@ def summarize(states, hide=()):
     Unknown or unavailable entities read "Offline".
     """
     hide = set(hide)
-    groups = {"alarm": [], "people": [], "climate": [], "openings": [], "locks": [], "water": []}
+    groups = {"alarm": [], "people": [], "climate": [], "openings": [], "locks": [], "water": [],
+              "motion": [], "lights": [], "playing": [], "weather": _weather(states)}
+    grouped = any(_is_group(s) for s in states if s["entity_id"].startswith("light."))
     for s in states:
         eid = s["entity_id"]
         if eid in hide:
@@ -107,31 +130,56 @@ def summarize(states, hide=()):
         elif (domain == "binary_sensor" and cls in OPENING_SENSORS) or \
                 (domain == "cover" and cls in OPENING_COVERS):
             groups["openings"].append((name,) + _label(OPENING, state))
+        elif domain == "binary_sensor" and cls in ("motion", "occupancy"):
+            groups["motion"].append((name,) + _label(MOTION, state))
+        elif domain == "light" and state == "on" and (_is_group(s) or not grouped):
+            groups["lights"].append((name,) + _light(attrs))
+        elif domain == "media_player" and state in PLAYING and _leads(eid, attrs):
+            groups["playing"].append(_playing(name, state, attrs))
         elif domain == "lock":
             groups["locks"].append((name,) + _label(LOCK, state))
         elif domain == "binary_sensor" and cls == "moisture":
             groups["water"].append((name,) + _label(WATER, state))
-    for key in ("alarm", "people", "locks", "water"):
+    for key in ("alarm", "people", "locks", "water", "lights"):
         groups[key].sort(key=lambda entry: entry[0].lower())
     # what needs a look first, then by name; offline last
     groups["openings"].sort(key=lambda entry: (_urgency(entry[2]), entry[0].lower()))
+    groups["motion"].sort(key=lambda entry: (_urgency(entry[2]), entry[0].lower()))
     groups["climate"].sort(key=lambda c: c["name"].lower())
+    groups["playing"].sort(key=lambda m: (m["state"] != "playing", m["name"].lower()))
     return groups
 
 
 def render_home(groups, now, tz):
     """pane.html: the home at 1920×1080."""
     columns = (("a", [("Alarm", groups["alarm"], ROW_H), ("People", groups["people"], ROW_H),
-                      ("Locks", groups["locks"], ROW_H)]),
-               ("b", [("Climate", groups["climate"], CLIMATE_ROW_H), ("Water", groups["water"], ROW_H)]),
-               ("c", [("Doors & windows", groups["openings"], ROW_H)]))
+                      ("Locks", _collapse(groups["locks"], "locked"), ROW_H),
+                      ("Water", _collapse(groups["water"], "dry"), ROW_H)]),
+               ("b", [("Climate", groups["climate"], CLIMATE_ROW_H),
+                      ("Now playing", groups["playing"], CLIMATE_ROW_H)]),
+               ("c", [("Doors & windows", _collapse(groups["openings"], "closed"), ROW_H),
+                      ("Motion", _collapse(groups["motion"], "clear"), ROW_H),
+                      ("Lights on", groups["lights"], ROW_H)]))
     body = '<div class="cols">%s</div>' % "".join(
         '<div class="col %s">%s</div>' % (key, _column(cards)) for key, cards in columns)
-    if not any(groups.values()):
+    if not any(v for k, v in groups.items() if k != "weather"):
         body = '<div class="cols"><div class="card none" style="flex:1">Home Assistant lists nothing ' \
                'for this pane yet.</div></div>'
     return page("Home", BAND, BAND_TEXT, CSS, "Home", _summary(groups), body,
                 "Home Assistant · as of %s" % clock(now, tz))
+
+
+def _collapse(entries, word):
+    """Entries that need a look, then one row counting the quiet ones ("5 closed", "All 2 dry").
+
+    Quiet is the ``muted`` tone: a closed door, a locked lock, a dry sensor, a clear
+    motion sensor. Open, unlocked, wet, moving and offline entries keep their own rows.
+    """
+    loud = [entry for entry in entries if entry[2] != "muted"]
+    quiet = len(entries) - len(loud)
+    if quiet:
+        loud.append(("%s%d %s" % ("All " if not loud else "", quiet, word), "", "muted"))
+    return loud
 
 
 def _column(cards):
@@ -150,12 +198,14 @@ def _card(title, entries, slots):
     shown, extra = _fit(entries, slots)
     cells = []
     for entry in shown:
-        if isinstance(entry, dict):
+        if isinstance(entry, dict) and "what" in entry:
+            cells.append(_playing_row(entry))
+        elif isinstance(entry, dict):
             cells.append(_climate_row(entry))
         else:
             name, label, tone = entry
-            cells.append('<div class="row"><span class="name">%s</span><span class="state %s">%s</span></div>'
-                         % (e(name), tone, e(label)))
+            cells.append('<div class="row%s"><span class="name">%s</span><span class="state %s">%s</span></div>'
+                         % (" muted" if not label else "", e(name), tone, e(label)))
     if extra:
         cells.append('<div class="row more">+%d more</div>' % extra)
     return '<div class="card"><h2>%s</h2>%s</div>' % (e(title), "".join(cells))
@@ -173,6 +223,7 @@ def _climate_row(c):
     e = html.escape
     label, tone = c["action"]
     how = " · ".join(x for x in (c["set"], '<span class="%s">%s</span>' % (tone, e(label)) if label else "",
+                                 '<span class="preset">%s</span>' % e(c["preset"]) if c["preset"] else "",
                                  c["humidity"]) if x)
     return ('<div class="climate"><span class="name">%s</span><span class="temp">%s</span>'
             '<span class="how">%s</span></div>' % (e(c["name"]), e(c["current"]), how))
@@ -180,6 +231,8 @@ def _climate_row(c):
 
 def _summary(groups):
     parts = []
+    if groups["weather"]:
+        parts.append(html.escape(groups["weather"]))
     opened = sum(1 for _, _, tone in groups["openings"] if tone == "warn")
     wet = sum(1 for _, _, tone in groups["water"] if tone == "bad")
     triggered = any(tone == "bad" for _, _, tone in groups["alarm"])
@@ -214,7 +267,8 @@ def _person(state):
 
 def _climate(name, state, attrs):
     if state in OFFLINE:
-        return {"name": name, "current": "–", "set": "", "action": ("Offline", "faint"), "humidity": ""}
+        return {"name": name, "current": "–", "set": "", "action": ("Offline", "faint"), "humidity": "",
+                "preset": ""}
     low, high = attrs.get("target_temp_low"), attrs.get("target_temp_high")
     if attrs.get("temperature") is not None:
         target = "set " + degrees(attrs.get("temperature"))
@@ -231,9 +285,57 @@ def _climate(name, state, attrs):
     else:
         act = (state.replace("_", " "), "muted")
     humidity = attrs.get("current_humidity")
-    return {"name": name, "current": degrees(attrs.get("current_temperature")), "set": target,
+    preset = attrs.get("preset_mode")
+    return {"preset": preset.replace("_", " ") if isinstance(preset, str) and preset.lower() != "none"
+            else "", "name": name, "current": degrees(attrs.get("current_temperature")), "set": target,
             "action": act, "humidity": "%d%% RH" % whole(humidity)
             if isinstance(humidity, (int, float)) and not isinstance(humidity, bool) else ""}
+
+
+def _weather(states):
+    """"44° partly cloudy" from the first weather entity, or "" when there is none or it is offline."""
+    entity = pick(states)
+    if entity is None or entity.get("state") in OFFLINE or not isinstance(entity.get("state"), str):
+        return ""
+    attrs = entity.get("attributes") if isinstance(entity.get("attributes"), dict) else {}
+    label = CONDITIONS.get(entity["state"], (entity["state"].replace("-", " ").capitalize(),))[0]
+    temp = degrees(attrs.get("temperature"))
+    return label.lower() if temp == "–" else "%s %s" % (temp, label.lower())
+
+
+def _is_group(state):
+    members = (state.get("attributes") or {}).get("entity_id")
+    return isinstance(members, list) and bool(members)
+
+
+def _light(attrs):
+    """A light that is on: "On", or its brightness ("60%") when it dims."""
+    brightness = attrs.get("brightness")
+    if isinstance(brightness, (int, float)) and not isinstance(brightness, bool):
+        return ("%d%%" % whole(brightness * 100 / 255), "")
+    return ("On", "")
+
+
+def _leads(entity_id, attrs):
+    """False for a player that follows another in a speaker group (Sonos lists the leader first)."""
+    members = attrs.get("group_members")
+    return not (isinstance(members, list) and members and members[0] != entity_id)
+
+
+def _playing(name, state, attrs):
+    title, artist = attrs.get("media_title"), attrs.get("media_artist")
+    what = " · ".join(x.strip() for x in (title, artist) if isinstance(x, str) and x.strip())
+    if not what:
+        source = attrs.get("source")
+        what = source.strip() if isinstance(source, str) and source.strip() else ""
+    label, tone = PLAYING[state]
+    return {"name": name, "state": state, "label": label, "tone": tone, "what": what or "–"}
+
+
+def _playing_row(m):
+    e = html.escape
+    return ('<div class="playing"><span class="name">%s</span><span class="state %s">%s</span>'
+            '<span class="what">%s</span></div>' % (e(m["name"]), m["tone"], e(m["label"]), e(m["what"])))
 
 
 def _urgency(tone):

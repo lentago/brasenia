@@ -3,7 +3,7 @@
 **What you're about to do:** run a small stdlib-only Python process (3.11+)
 that reads Home Assistant's REST API and keeps three resting panes on the
 viewport bus: `<webroot>/viewport/panes/home/` (alarm, people, climate, doors
-and windows, locks, water), `<webroot>/viewport/panes/weather/` (now, the
+and windows, locks, water, motion, lights, what is playing), `<webroot>/viewport/panes/weather/` (now, the
 next day by the hour, the coming days) and `<webroot>/viewport/panes/shopping/`
 (what is still to buy on the household's shopping list). With `--homework`
 naming a list, it keeps a fourth, `<webroot>/viewport/panes/homework/`: a
@@ -99,9 +99,13 @@ list for the homework pane; default none, so no homework pane),
   `manifest.json`, and no `.partial` files. Each manifest reads
   `class: ambient`, `ttl_minutes: 10`, `dwell_s: 60`,
   `author: home-producer@pub`, `origin: operator`.
-- At 1920×1080, `home.html` shows three columns (Alarm, People and Locks;
-  Climate and Water; Doors & windows, open ones first, in amber) and a header
-  summary such as "2 open · 1 of 3 home". `weather.html` shows the big
+- At 1920×1080, `home.html` shows three columns (Alarm, People, Locks and
+  Water; Climate and Now playing; Doors & windows, Motion and Lights on) and a
+  header summary such as "44° partly cloudy · 2 open · 1 of 3 home". Quiet
+  entries collapse into a count ("5 closed", "All 2 dry"), so the rows that
+  need a look stand out; open, unlocked, wet, moving and offline entries keep
+  their own rows. Climate rows show an `eco` preset, and Now playing lists one
+  row per speaker group while something plays or is paused. `weather.html` shows the big
   temperature on the left, a temperature line over eight three-hour columns,
   and the coming days. `shopping.html` lists the open items in large type, in
 the list's order, in as many columns (up to three) as the list fills, and a
@@ -122,7 +126,11 @@ Each cycle (every 60 s):
    device class, so there is no list to keep up to date:
    `alarm_control_panel`, `person` (except one that is always `unknown`, a
    service account), `climate`, `lock`, door/garage_door/window/opening
-   binary sensors and garage/door/gate/window covers, and moisture sensors.
+   binary sensors and garage/door/gate/window covers, moisture sensors,
+   motion/occupancy sensors, `light` entities that are on (groups only, when
+   the house has any) and `media_player` entities that are playing or paused
+   (a speaker group's followers skipped). The header adds a one-line weather
+   summary from the `weather` entity.
    Each column's height is shared among its cards, so a long list ends in
    "+N more" instead of pushing the others off.
 4. Writes the shopping pane from `todo.get_items` on the shopping list,
