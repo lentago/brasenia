@@ -101,3 +101,14 @@ Assistant**, and he approved a **read-only mount** of the job queue on pub.
 - **A Home Assistant user's own token, not a dedicated user.** It works, but
   revoking it would sign out a person, and the token's actions would carry
   their name in Home Assistant's logbook.
+
+## Amendment: what the Home pane shows (2026-12-09, #166)
+
+The Home pane grew past the alarm, presence and doors listed in the Decision.
+It now also shows locks, water sensors, climate (temperature, set point,
+preset), motion, the lights that are on, what is playing (title and artist,
+while something plays or is paused) and a one-line weather summary. Chris
+asked for it, using the Portrait dashboard's Home view as the model, and
+accepted that now playing is visible on the wall. It is still read-only, from
+`GET /api/states`, and the Consequences above still hold: anyone on the LAN can
+read it, and `--hide` keeps named entities off.
