@@ -127,8 +127,8 @@ Each cycle (every 60 s):
    `alarm_control_panel`, `person` (except one that is always `unknown`, a
    service account), `climate`, `lock`, door/garage_door/window/opening
    binary sensors and garage/door/gate/window covers, moisture sensors,
-   motion/occupancy sensors, `light` entities that are on (groups only, when
-   the house has any) and `media_player` entities that are playing or paused
+   motion/occupancy sensors, `light` entities that are on (a light that belongs
+   to a light group is skipped, so a room is one line) and `media_player` entities that are playing or paused
    (a speaker group's followers skipped). The header adds a one-line weather
    summary from the `weather` entity.
    Each column's height is shared among its cards, so a long list ends in

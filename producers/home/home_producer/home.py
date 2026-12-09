@@ -16,9 +16,10 @@ Home Assistant without a list to maintain:
   sensors). A wet one is red.
 * **Motion**: ``binary_sensor`` entities of class motion or occupancy. One
   that sees movement is amber.
-* **Lights**: the ``light`` entities that are on, with their brightness. When
-  the house defines light groups (a ``light`` with an ``entity_id`` list), only
-  the groups count, so a room is one line and not one per bulb.
+* **Lights**: the ``light`` entities that are on, with their brightness. A
+  light that belongs to a light group (a ``light`` with an ``entity_id`` list)
+  is skipped, so a room is one line and not one per bulb; a light in no group
+  counts on its own.
 * **Now playing**: the ``media_player`` entities that are playing or paused,
   one line per group (a Sonos group's followers are skipped).
 
@@ -109,7 +110,8 @@ def summarize(states, hide=()):
     hide = set(hide)
     groups = {"alarm": [], "people": [], "climate": [], "openings": [], "locks": [], "water": [],
               "motion": [], "lights": [], "playing": [], "weather": _weather(states)}
-    grouped = any(_is_group(s) for s in states if s["entity_id"].startswith("light."))
+    lights = [s for s in states if s["entity_id"].startswith("light.")]
+    members = {m for s in lights if _is_group(s) for m in s["attributes"]["entity_id"] if isinstance(m, str)}
     for s in states:
         eid = s["entity_id"]
         if eid in hide:
@@ -132,7 +134,7 @@ def summarize(states, hide=()):
             groups["openings"].append((name,) + _label(OPENING, state))
         elif domain == "binary_sensor" and cls in ("motion", "occupancy"):
             groups["motion"].append((name,) + _label(MOTION, state))
-        elif domain == "light" and state == "on" and (_is_group(s) or not grouped):
+        elif domain == "light" and state == "on" and (_is_group(s) or eid not in members):
             groups["lights"].append((name,) + _light(attrs))
         elif domain == "media_player" and state in PLAYING and _leads(eid, attrs):
             groups["playing"].append(_playing(name, state, attrs))
@@ -304,7 +306,8 @@ def _weather(states):
 
 
 def _is_group(state):
-    members = (state.get("attributes") or {}).get("entity_id")
+    attrs = state.get("attributes")
+    members = attrs.get("entity_id") if isinstance(attrs, dict) else None
     return isinstance(members, list) and bool(members)
 
 

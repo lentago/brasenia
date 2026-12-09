@@ -56,11 +56,14 @@ class Summarize(unittest.TestCase):
         self.assertEqual(self.groups["lights"], [("Kitchen", "60%", ""), ("Outdoor", "On", "")])
         self.assertEqual(self.groups["weather"], "44° partly cloudy")
 
-    def test_lights_without_groups_are_listed_one_by_one(self):
-        doc = [s for s in states() if s["entity_id"] not in ("light.kitchen", "light.family_room",
-                                                               "light.outdoor")]
-        self.assertEqual(names(home.summarize(doc)["lights"]), ["Family lamp", "Kitchen pendants",
-                                                                "Kitchen strip"])
+    def test_a_light_in_no_group_counts_on_its_own_and_a_malformed_one_does_not_break_it(self):
+        doc = states()
+        doc.append({"entity_id": "light.shed", "state": "on", "attributes": {"friendly_name": "Shed"}})
+        doc.append({"entity_id": "light.broken", "state": "on", "attributes": None})
+        self.assertEqual(names(home.summarize(doc)["lights"]), ["Broken", "Kitchen", "Outdoor", "Shed"])
+
+    def test_lights_in_a_group_are_not_listed_beside_it(self):
+        self.assertNotIn("Kitchen pendants", names(self.groups["lights"]))
 
     def test_now_playing_skips_group_followers_idle_players_and_sorts_playing_first(self):
         playing = self.groups["playing"]
