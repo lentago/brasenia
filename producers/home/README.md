@@ -42,9 +42,8 @@ records why pub holds it. To make one:
    own terminal. The prompt doesn't echo: paste the token and press Enter.
 
    ```sh
-   read -rsp 'Home Assistant token: ' T && echo && printf '%s' "$T" | ssh root@pve.local \
-     "ssh pve4 'pct exec 114 -- sh -c \"umask 077; cat > /etc/brasenia/ha-token\"'" ; unset T
-   ssh root@pve.local "ssh pve4 'pct exec 114 -- systemctl restart brasenia-home'"
+   read -rsp 'Home Assistant token: ' T && echo && printf '%s' "$T" | ssh pve4 'pct exec 114 -- sh -c "umask 077; cat > /etc/brasenia/ha-token"' ; unset T
+   ssh pve4 'pct exec 114 -- systemctl restart brasenia-home'
    ```
 
 To revoke it, delete the token from that user's profile, or delete the user.

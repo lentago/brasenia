@@ -41,9 +41,8 @@ page. To make one, once drosera has applied the account:
    own terminal. The prompt doesn't echo: paste the token and press Enter.
 
    ```sh
-   read -rsp 'Grafana token: ' T && echo && printf '%s' "$T" | ssh root@pve.local \
-     "ssh pve4 'pct exec 114 -- sh -c \"umask 077; cat > /etc/brasenia/grafana-token\"'" ; unset T
-   ssh root@pve.local "ssh pve4 'pct exec 114 -- systemctl restart brasenia-grafana'"
+   read -rsp 'Grafana token: ' T && echo && printf '%s' "$T" | ssh pve4 'pct exec 114 -- sh -c "umask 077; cat > /etc/brasenia/grafana-token"' ; unset T
+   ssh pve4 'pct exec 114 -- systemctl restart brasenia-grafana'
    ```
 
 To revoke it, delete the token from the service account in the stack. The
