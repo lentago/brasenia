@@ -58,8 +58,11 @@ def main(argv=None):
                 if args.once:
                     raise
                 failures += 1
-                if failures == 1:
-                    log("tick failed, will retry: %s" % e)
+                # Log on the 1st, 2nd, 4th, 8th... failure: a long outage
+                # stays visible in the journal without flooding it.
+                if failures & (failures - 1) == 0:
+                    log("tick failed (attempt %d), will retry: %s"
+                        % (failures, e))
             else:
                 if failures:
                     log("tick recovered after %d failed attempt%s"
@@ -67,7 +70,7 @@ def main(argv=None):
                     failures = 0
                 if args.once:
                     return 0
-            time.sleep(min(args.interval * 2 ** max(failures - 1, 0),
+            time.sleep(min(args.interval * 2 ** min(failures - 1, 16),
                            max(MAX_BACKOFF, args.interval))
                        if failures else args.interval)
     except KeyboardInterrupt:

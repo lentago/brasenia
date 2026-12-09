@@ -46,13 +46,20 @@ class MainLoop(unittest.TestCase):
         err = OSError(112, "Host is down")
         sleeps, out = self.run_loop([err, err, {"good": 1}])
         self.assertEqual(sleeps[:3], [5.0, 10.0, 5.0])
-        self.assertEqual(out.count("tick failed"), 1)
+        self.assertEqual(out.count("tick failed"), 2)
         self.assertEqual(out.count("tick recovered after 2 failed"), 1)
 
     def test_backoff_is_bounded(self):
         err = OSError(112, "Host is down")
         sleeps, _ = self.run_loop([err] * 8)
         self.assertEqual(max(sleeps), cm.MAX_BACKOFF)
+
+    def test_long_outage_neither_overflows_nor_floods(self):
+        err = OSError(112, "Host is down")
+        sleeps, out = self.run_loop([err] * 3000 + [{"good": 1}])
+        self.assertEqual(max(sleeps), cm.MAX_BACKOFF)
+        self.assertEqual(out.count("tick failed"), 12)  # 1, 2, 4 ... 2048
+        self.assertEqual(out.count("tick recovered after 3000"), 1)
 
     def test_once_still_raises(self):
         with tempfile.TemporaryDirectory() as web, \
