@@ -41,10 +41,11 @@ records why pub holds it. To make one:
 3. Put it on pub without it touching a shell history or this chat, from your
    own terminal. The prompt doesn't echo: paste the token and press Enter.
 
+   `pve4` is the workstation SSH alias from kalmia's dev_host role (root@192.168.139.210, key auth). Any root SSH to pve4 works; it must be root because `pct exec` needs root on the host.
+
    ```sh
-   read -rsp 'Home Assistant token: ' T && echo && printf '%s' "$T" | ssh root@pve.local \
-     "ssh pve4 'pct exec 114 -- sh -c \"umask 077; cat > /etc/brasenia/ha-token\"'" ; unset T
-   ssh root@pve.local "ssh pve4 'pct exec 114 -- systemctl restart brasenia-home'"
+   read -rsp 'Home Assistant token: ' T && echo && printf '%s' "$T" | ssh pve4 'pct exec 114 -- sh -c "umask 077; cat > /etc/brasenia/ha-token"' ; unset T
+   ssh pve4 'pct exec 114 -- systemctl restart brasenia-home'
    ```
 
 To revoke it, delete the token from that user's profile, or delete the user.
