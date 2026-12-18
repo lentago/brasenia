@@ -21,8 +21,9 @@ Home Assistant without a list to maintain:
   is skipped, so a room is one line and not one per bulb; a light in no group
   counts on its own.
 * **Now playing**: the ``media_player`` entities that are playing or paused,
-  one line per group (a Sonos group's followers are skipped), and a TV
-  (device class ``tv``) whenever it is on, with the app it shows.
+  one line per group (a Sonos group's followers are skipped), and every TV
+  (device class ``tv``) whatever its state: one that is on shows what it is
+  showing, one that is off, in standby or offline gets a one-line row.
 
 The header leads with the date and a one-line weather summary from the first
 ``weather`` entity; the weather pane has the detail.
@@ -37,9 +38,10 @@ own name is used.
 ``hide`` drops entity ids the household doesn't want on the wall.
 ``render_home`` lays them out in three columns: Alarm, People, Locks and
 Water; Climate (two-line rows), Now playing and Blocks; Doors & windows,
-Motion and Lights. Rows are fixed-height
-slots and each column's height is shared out among its cards, so a long list
-ends in "+N more" instead of pushing the others off the band.
+Motion and Lights. Rows are one line high, or two for climate and for what
+is playing (an off TV is one line), and each column's height is shared out
+among its cards, so a long list ends in "+N more" instead of pushing the
+others off the band.
 """
 
 import html
@@ -56,7 +58,7 @@ OPENING_COVERS = ("garage", "door", "gate", "window")
 OFFLINE = ("unavailable", "unknown")
 MOTION = {"on": ("Motion", "warn"), "off": ("Clear", "muted")}
 PLAYING = {"playing": ("Playing", "ok"), "paused": ("Paused", "muted"), "buffering": ("Buffering", "muted")}
-TV_OFF = ("off", "standby") + OFFLINE
+TV_OFF = {"off": ("Off", "muted"), "standby": ("Standby", "muted")}
 BLOCK = {"on": ("Blocked", "bad"), "off": ("Allowed", "ok")}
 
 ALARM = {
@@ -153,8 +155,11 @@ def summarize(states, hide=(), lights=None, blocks=None):
             groups["motion"].append((name,) + _label(MOTION, state))
         elif domain == "light" and state == "on" and (_is_group(s) or eid not in members):
             groups["lights"].append((name,) + _light(attrs))
-        elif domain == "media_player" and cls == "tv" and state not in TV_OFF:
-            groups["playing"].append(_playing(name, state, attrs))
+        elif domain == "media_player" and cls == "tv":
+            if state in TV_OFF or state in OFFLINE:
+                groups["playing"].append((name,) + _label(TV_OFF, state))
+            else:
+                groups["playing"].append(_playing(name, state, attrs))
         elif domain == "media_player" and state in PLAYING and _leads(eid, attrs):
             groups["playing"].append(_playing(name, state, attrs))
         elif domain == "lock":
@@ -167,23 +172,22 @@ def summarize(states, hide=(), lights=None, blocks=None):
     groups["openings"].sort(key=lambda entry: (_urgency(entry[2]), entry[0].lower()))
     groups["motion"].sort(key=lambda entry: (_urgency(entry[2]), entry[0].lower()))
     groups["climate"].sort(key=lambda c: c["name"].lower())
-    # playing (or about to), then paused, then a TV that is merely on
+    # playing (or about to), then paused, then a TV that is merely on, then the TVs that are off
     groups["playing"].sort(key=lambda m: ({"playing": 0, "buffering": 0, "paused": 1}.get(m["state"], 2),
-                                          m["name"].lower()))
+                                          m["name"].lower()) if isinstance(m, dict) else (3, m[0].lower()))
     return groups
 
 
 def render_home(groups, now, tz):
     """pane.html: the home at 1920×1080."""
-    columns = (("a", [("Alarm", groups["alarm"], ROW_H), ("People", groups["people"], ROW_H),
-                      ("Locks", _collapse(groups["locks"], "locked"), ROW_H),
-                      ("Water", _collapse(groups["water"], "dry"), ROW_H)]),
-               ("b", [("Climate", groups["climate"], CLIMATE_ROW_H),
-                      ("Now playing", groups["playing"], CLIMATE_ROW_H),
-                      ("Blocks", groups["blocks"], ROW_H)]),
-               ("c", [("Doors & windows", _collapse(groups["openings"], "closed"), ROW_H),
-                      ("Motion", _collapse(groups["motion"], "clear"), ROW_H),
-                      ("Lights on", groups["lights"], ROW_H)]))
+    columns = (("a", [("Alarm", groups["alarm"]), ("People", groups["people"]),
+                      ("Locks", _collapse(groups["locks"], "locked")),
+                      ("Water", _collapse(groups["water"], "dry"))]),
+               ("b", [("Climate", groups["climate"]), ("Now playing", groups["playing"]),
+                      ("Blocks", groups["blocks"])]),
+               ("c", [("Doors & windows", _collapse(groups["openings"], "closed")),
+                      ("Motion", _collapse(groups["motion"], "clear")),
+                      ("Lights on", groups["lights"])]))
     body = '<div class="cols">%s</div>' % "".join(
         '<div class="col %s">%s</div>' % (key, _column(cards)) for key, cards in columns)
     if not any(v for k, v in groups.items() if k != "weather"):
@@ -211,15 +215,15 @@ def _column(cards):
     cards = [c for c in cards if c[1]]
     if not cards:
         return ""
-    space = allot([CARD_CHROME + len(entries) * row_h for _, entries, row_h in cards],
+    space = allot([CARD_CHROME + sum(map(_height, entries)) for _, entries in cards],
                   COLUMN_H - (len(cards) - 1) * GAP)
-    return "".join(_card(title, entries, px - CARD_CHROME, row_h)
-                   for (title, entries, row_h), px in zip(cards, space))
+    return "".join(_card(title, entries, px - CARD_CHROME)
+                   for (title, entries), px in zip(cards, space))
 
 
-def _card(title, entries, room, row_h):
+def _card(title, entries, room):
     e = html.escape
-    shown, extra = _fit(entries, room, row_h)
+    shown, extra = _fit(entries, room)
     cells = []
     for entry in shown:
         if isinstance(entry, dict) and "what" in entry:
@@ -235,12 +239,21 @@ def _card(title, entries, room, row_h):
     return '<div class="card"><h2>%s</h2>%s</div>' % (e(title), "".join(cells))
 
 
-def _fit(entries, room, row_h):
+def _height(entry):
+    """A climate or now-playing row is two lines high; every other row, "+N more" included, one."""
+    return CLIMATE_ROW_H if isinstance(entry, dict) else ROW_H
+
+
+def _fit(entries, room):
     """``(shown, extra)``: all of them when they fit in ``room`` (one always does), else as
-    many as fit above a "+N more" row, which is one line high whatever the card's rows are."""
-    if len(entries) * row_h <= max(room, row_h):
+    many as fit, in order, above a one-line "+N more" row."""
+    if len(entries) <= 1 or sum(map(_height, entries)) <= room:
         return entries, 0
-    keep = max((room - ROW_H) // row_h, 0)
+    keep, used = 0, ROW_H
+    for entry in entries:
+        if used + _height(entry) > room:
+            break
+        keep, used = keep + 1, used + _height(entry)
     return entries[:keep], len(entries) - keep
 
 

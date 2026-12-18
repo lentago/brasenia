@@ -67,12 +67,14 @@ class Summarize(unittest.TestCase):
 
     def test_now_playing_skips_group_followers_idle_players_and_sorts_playing_first(self):
         playing = self.groups["playing"]
-        self.assertEqual([(m["name"], m["label"], m["what"]) for m in playing],
+        self.assertEqual([(m["name"], m["label"], m["what"]) for m in playing[:3]],
                          [("Kitchen", "Playing", "Here Comes the Sun · The Beatles"),
                           ("Office", "Paused", "Morning Edition · NPR"),
                           ("Basement TV", "On", "YouTube")])
+        # a TV is always listed: one in standby last, on one line
+        self.assertEqual(playing[3:], [("Upstairs TV", "Standby", "muted")])
 
-    def test_a_tv_counts_while_it_is_on_and_not_in_standby_or_off(self):
+    def test_every_tv_is_listed_whatever_its_state(self):
         doc = states()
         for s in doc:
             if s["entity_id"] == "media_player.basement_tv":
@@ -81,9 +83,15 @@ class Summarize(unittest.TestCase):
             if s["entity_id"] == "media_player.upstairs_tv":
                 s["state"] = "off"
         playing = home.summarize(doc)["playing"]
-        self.assertIn(("Basement TV", "On", "YouTube"), [(m["name"], m["label"], m["what"]) for m in playing])
-        self.assertNotIn("Upstairs TV", [m["name"] for m in playing])
-        self.assertNotIn("Bedroom", [m["name"] for m in playing])     # an idle speaker is not a TV
+        on = [(m["name"], m["label"], m["what"]) for m in playing if isinstance(m, dict)]
+        self.assertIn(("Basement TV", "On", "YouTube"), on)
+        self.assertEqual(playing[-1], ("Upstairs TV", "Off", "muted"))
+        for s in doc:
+            if s["entity_id"] == "media_player.upstairs_tv":
+                s["state"] = "unavailable"
+        self.assertEqual(home.summarize(doc)["playing"][-1], ("Upstairs TV", "Offline", "faint"))
+        names_ = [m["name"] if isinstance(m, dict) else m[0] for m in playing]
+        self.assertNotIn("Bedroom", names_)     # an idle speaker is not a TV
 
     def test_switches_show_only_when_named(self):
         self.assertEqual(self.groups["blocks"], [])
@@ -161,7 +169,7 @@ class Render(unittest.TestCase):
         for name in ("Cameras", "Alex", "Robin", "Back door lock", "Downstairs", "Attic hatch",
                      "Hall motion", "Kitchen", "Morning Edition", "Basement TV", "YouTube"):
             self.assertIn(name, page)
-        for absent in ("Kiosk", "Living room shade", "Outdoor temperature", "Dining room", "Upstairs TV",
+        for absent in ("Kiosk", "Living room shade", "Outdoor temperature", "Dining room",
                        "Bedroom", "Kitchen pendants", "Family lamp", "porch", "Coffee maker", "Kids-TVs",
                        "Blocks"):
             self.assertNotIn(absent, page)
@@ -208,9 +216,13 @@ class Render(unittest.TestCase):
         three = [{"name": n} for n in "abc"]
         # two two-line rows (128) and the one-line "+1 more" (38) fit 166, where a
         # two-line-high "+N more" would have left room for one
-        self.assertEqual(home._fit(three, 166, home.CLIMATE_ROW_H), (three[:2], 1))
-        self.assertEqual(home._fit(three, 192, home.CLIMATE_ROW_H), (three, 0))
-        self.assertEqual(home._fit(three[:1], 10, home.CLIMATE_ROW_H), (three[:1], 0))
+        self.assertEqual(home._fit(three, 166), (three[:2], 1))
+        self.assertEqual(home._fit(three, 192), (three, 0))
+        self.assertEqual(home._fit(three[:1], 10), (three[:1], 0))
+        # an off TV is one line: two two-line rows and two one-line rows fit 204
+        mixed = three[:2] + [("TV 1", "Off", "muted"), ("TV 2", "Off", "muted")]
+        self.assertEqual(home._fit(mixed, 204), (mixed, 0))
+        self.assertEqual(home._fit(mixed, 203), (mixed[:2], 2))     # 38 + 128 + 38 > 203
 
     def test_an_empty_house(self):
         page = home.render_home(home.summarize([]), Clock()(), TZ)

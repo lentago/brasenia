@@ -127,3 +127,12 @@ by domain. The pane is still read-only and reads only `GET /api/states`; the
 Kids TVs controls stay on Portrait. Anyone on the LAN can now also read
 whether the kids' TVs are blocked and what a TV is showing: the title of the
 show when the TV reports one, else the app.
+
+## Amendment: every TV, whatever its state (2026-12-17, #173)
+
+The amendment above listed a TV only while it was on. Chris reversed that:
+"don't hide the rokus on the dashboards or brasenia pane" (lentago/epigaea#744,
+whose Portrait half is lentago/epigaea#745). Every TV is now listed under Now
+playing. One that is off, in standby or offline gets a one-line row (Off,
+Standby, Offline), and one that is on shows what it is showing, as before.
+Anyone on the LAN can now also read whether each TV is on.
