@@ -199,10 +199,12 @@ class Render(unittest.TestCase):
         self.assertRegex(page, r'<div class="row more">\+\d+ more</div>')
         self.assertNotIn("Door 29", page)
         # column a's 514 px is shared evenly once the small cards are whole: Alarm (128 px) and
-        # Water (90 px) stay whole, People and Locks split the rest and end in "+N more"
-        for name in ("Cameras", "House alarm", "All 2 dry", "Alex", "Lock 00"):
+        # Water (90 px) stay whole, People and Locks split the rest, and the room their cuts
+        # leave shows People whole (its "+2 more" row freed) rather than a second lock
+        for name in ("Cameras", "House alarm", "All 2 dry", "Alex", "Robin", "Sam", "Lock 00"):
             self.assertIn(name, page)
         self.assertEqual(len(re.findall(r">Lock \d\d<", page)), 1)
+        self.assertIn('<div class="row more">+29 more</div>', page)
 
     def test_the_blocks_card(self):
         groups = home.summarize(states(), blocks={"switch.block_internet_kids_tvs": "Kids TVs internet",
@@ -223,6 +225,38 @@ class Render(unittest.TestCase):
         mixed = three[:2] + [("TV 1", "Off", "muted"), ("TV 2", "Off", "muted")]
         self.assertEqual(home._fit(mixed, 204), (mixed, 0))
         self.assertEqual(home._fit(mixed, 203), (mixed[:2], 2))     # 38 + 128 + 38 > 203
+
+    def test_idle_tvs_share_a_row_and_a_column_spends_its_leftover(self):
+        doc = [s for s in states() if s["entity_id"] != "climate.garage_heater"]
+        for s in doc:   # the house on 2026-12-17: both TVs off, two speakers paused, three thermostats
+            if s["entity_id"] in ("media_player.basement_tv", "media_player.upstairs_tv"):
+                s["state"] = "off"
+            if s["entity_id"] == "media_player.kitchen":
+                s["state"] = "paused"
+        doc.append({"entity_id": "climate.heater", "state": "heat",
+                    "attributes": {"friendly_name": "Basement heater", "current_temperature": 60}})
+        groups = home.summarize(doc, blocks={"switch.block_internet_kids_tvs": "", "switch.block_youtube_kids_tvs": ""})
+        self.assertEqual(groups["playing"][-1], ("Basement TV, Upstairs TV", "Off", "muted"))
+        page = self.render(groups)
+        # the even split gave Now playing one row and "+2 more"; the leftover shows it whole,
+        # and Climate, which would need more of it, keeps one thermostat and "+2 more"
+        self.assertIn(">Basement TV, Upstairs TV<", page)
+        self.assertIn(">Morning Edition · NPR<", page)
+        self.assertEqual(re.findall(r'class="row more">([^<]*)<', page), ["+2 more"])
+
+    def test_a_column_never_overflows(self):
+        lists = [[{"name": "c%d" % i} for i in range(5)], [("r%d" % i, "", "") for i in range(9)],
+                 [{"name": "p%d" % i} for i in range(3)] + [("TVs", "Off", "muted")]]
+        cards = [("t%d" % i, e) for i, e in enumerate(lists)]
+        room = home.COLUMN_H - 2 * home.GAP - 3 * home.CARD_CHROME
+        keeps = home._spend(cards, [1, 1, 1], room)
+        self.assertLessEqual(sum(home._rows_h(e, k) for e, k in zip(lists, keeps)), room)
+        self.assertTrue(all(k >= 1 for k in keeps))
+
+    def test_leftover_that_exactly_frees_the_more_row_shows_the_whole_list(self):
+        rows = [("r%d" % i, "", "") for i in range(3)]
+        # floored at one row and "+2 more" (76), with 38 to spare: all three take 114
+        self.assertEqual(home._spend([("t", rows)], [1], 114), [3])
 
     def test_an_empty_house(self):
         page = home.render_home(home.summarize([]), Clock()(), TZ)

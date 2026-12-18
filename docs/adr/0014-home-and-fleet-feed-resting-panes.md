@@ -136,3 +136,10 @@ whose Portrait half is lentago/epigaea#745). Every TV is now listed under Now
 playing. One that is off, in standby or offline gets a one-line row (Off,
 Standby, Offline), and one that is on shows what it is showing, as before.
 Anyone on the LAN can now also read whether each TV is on.
+
+## Amendment: off TVs share a row (2026-12-17, #175)
+
+The TVs that are off, in standby or offline now share one row per state
+("Basement TV, Upstairs TV · Off"), not one row each, so they fit beside the
+speakers. Chris: "Brasenia pane, however, needs to never scroll, so fit what
+can". Nothing newly visible: the same TVs and states, on fewer rows.

@@ -112,8 +112,11 @@ while off; without a name, the entity's own name is used), `--tz` (default
   need a look stand out; open, unlocked, wet, moving and offline entries keep
   their own rows. Climate rows show an `eco` preset, and Now playing lists one
   row per speaker group while something plays or is paused, and every TV (device
-  class `tv`) whatever its state: one that is on shows what it is showing, one
-  that is off, in standby or offline gets a one-line row. `weather.html` shows the big
+  class `tv`) whatever its state: one that is on shows what it is showing, and
+  the ones that are off, in standby or offline share one row per state
+  ("Basement TV, Upstairs TV · Off"). The page never scrolls: a column cuts
+  its longest lists to "+N more", and spends the room a cut leaves over on
+  the cuts that show the most more rows. `weather.html` shows the big
   temperature on the left, a temperature line over eight three-hour columns,
   and the coming days. `shopping.html` lists the open items in large type, in
 the list's order, in as many columns (up to three) as the list fills, and a
