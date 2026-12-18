@@ -236,7 +236,8 @@ def _spend(cards, floor, room):
     lists = [entries for _, entries in cards]
     best, best_key = floor, None
     slack = room - sum(_rows_h(e, k) for e, k in zip(lists, floor))
-    ranges = [range(k, min(len(e), k + max(slack, 0) // ROW_H) + 1) for e, k in zip(lists, floor)]
+    # a row costs at least ROW_H, and showing the whole list frees its "+N more" row
+    ranges = [range(k, min(len(e), k + (max(slack, 0) + ROW_H) // ROW_H) + 1) for e, k in zip(lists, floor)]
     for keeps in itertools.product(*ranges):
         used = sum(_rows_h(e, k) for e, k in zip(lists, keeps))
         if used > room and keeps != tuple(floor):

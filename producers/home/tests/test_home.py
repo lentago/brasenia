@@ -253,6 +253,11 @@ class Render(unittest.TestCase):
         self.assertLessEqual(sum(home._rows_h(e, k) for e, k in zip(lists, keeps)), room)
         self.assertTrue(all(k >= 1 for k in keeps))
 
+    def test_leftover_that_exactly_frees_the_more_row_shows_the_whole_list(self):
+        rows = [("r%d" % i, "", "") for i in range(3)]
+        # floored at one row and "+2 more" (76), with 38 to spare: all three take 114
+        self.assertEqual(home._spend([("t", rows)], [1], 114), [3])
+
     def test_an_empty_house(self):
         page = home.render_home(home.summarize([]), Clock()(), TZ)
         self.assertIn("Home Assistant lists nothing for this pane yet.", page)
