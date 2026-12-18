@@ -117,9 +117,8 @@ read it, and `--hide` keeps named entities off.
 
 Chris asked for every element of the Portrait dashboard on the Home pane.
 Portrait had grown since #166 (epigaea#736, #738), so the pane now also shows
-the date in its header, every TV whatever its state (Off, Standby or
-Offline, or while on the title and artist of what it plays, as Portrait shows
-them, else its app; always listed since #173, at Chris's request), and
+the date in its header, a TV whenever it is on (with the title and artist of
+what it plays, as Portrait shows them, else its app), and
 the switches the household names: `--light` counts a switch as a light (the
 back porch), and `--block` puts a switch on a Blocks card, Blocked or Allowed
 (the Firewalla rules on the kids' TVs). A switch has no device class that
@@ -128,3 +127,12 @@ by domain. The pane is still read-only and reads only `GET /api/states`; the
 Kids TVs controls stay on Portrait. Anyone on the LAN can now also read
 whether the kids' TVs are blocked and what a TV is showing: the title of the
 show when the TV reports one, else the app.
+
+## Amendment: every TV, whatever its state (2026-12-17, #173)
+
+The amendment above listed a TV only while it was on. Chris reversed that:
+"don't hide the rokus on the dashboards or brasenia pane" (lentago/epigaea#744,
+whose Portrait half is lentago/epigaea#745). Every TV is now listed under Now
+playing. One that is off, in standby or offline gets a one-line row (Off,
+Standby, Offline), and one that is on shows what it is showing, as before.
+Anyone on the LAN can now also read whether each TV is on.
