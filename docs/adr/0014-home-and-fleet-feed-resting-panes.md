@@ -117,8 +117,9 @@ read it, and `--hide` keeps named entities off.
 
 Chris asked for every element of the Portrait dashboard on the Home pane.
 Portrait had grown since #166 (epigaea#736, #738), so the pane now also shows
-the date in its header, a TV whenever it is on (with the title and artist of
-what it plays, as Portrait shows them, else its app), and
+the date in its header, every TV whatever its state (Off, Standby or
+Offline, or while on the title and artist of what it plays, as Portrait shows
+them, else its app; always listed since #173, at Chris's request), and
 the switches the household names: `--light` counts a switch as a light (the
 back porch), and `--block` puts a switch on a Blocks card, Blocked or Allowed
 (the Firewalla rules on the kids' TVs). A switch has no device class that
