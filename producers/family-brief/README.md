@@ -40,12 +40,11 @@ manifest's `published` (the brief's `generated_at`) is what the compositor's
 `briefing.max_age_hours` setting judges. A slot whose manifest names another
 author is left alone.
 
-**Time:** a minute to try it against the fixture (below). Running it for
-real on pub is not set up yet. The proposed deployment is a systemd unit in
-kalmia's pub role running `python3 -m family_brief_producer --webroot /srv/www`
-from a brasenia checkout, plus kalmia serving the brief at
-`/family-brief/latest.json`; neither exists yet, and this repo deploys
-neither.
+**Time:** a minute to try it against the fixture (below). On pub it runs as
+`brasenia-family-brief.service`, a systemd unit in kalmia's pub role that
+runs `python3 -m family_brief_producer --webroot /srv/www` from a brasenia
+checkout. kalmia also serves the brief at `/family-brief/latest.json`. This
+repo deploys neither.
 
 ## Try it
 
@@ -70,11 +69,12 @@ RFC 3339 time). Logs go to stdout, which is the journal under systemd.
 
 ## The input
 
-The document is the one the Family Brief routine writes each morning
-(schema 1). The routine stores it on its dashboard page and also drops a copy
-named `latest.json` in the Drive folder pub publishes; kalmia's pub role serves
-that copy at `/family-brief/latest.json`. The pane uses these fields and
-ignores the rest:
+The document is the one the Family Brief writes each morning (schema 1).
+The Family Brief is a scheduled job on the claytonia fleet. It checks the
+document and writes it on the fleet's share, and kalmia's pub role copies it
+from there and serves it at `/family-brief/latest.json`. Until 2026-12-16 a
+claude.ai routine wrote the same document to a Drive folder that pub synced.
+The pane uses these fields and ignores the rest:
 
 | Field | Used for |
 |---|---|
