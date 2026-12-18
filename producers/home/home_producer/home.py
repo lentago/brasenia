@@ -23,7 +23,8 @@ Home Assistant without a list to maintain:
 * **Now playing**: the ``media_player`` entities that are playing or paused,
   one line per group (a Sonos group's followers are skipped), and every TV
   (device class ``tv``) whatever its state: one that is on shows what it is
-  showing, one that is off, in standby or offline gets a one-line row.
+  showing, and the ones that are off, in standby or offline share one row
+  per state ("Basement TV, Upstairs TV · Off").
 
 The header leads with the date and a one-line weather summary from the first
 ``weather`` entity; the weather pane has the detail.
@@ -39,12 +40,14 @@ own name is used.
 ``render_home`` lays them out in three columns: Alarm, People, Locks and
 Water; Climate (two-line rows), Now playing and Blocks; Doors & windows,
 Motion and Lights. Rows are one line high, or two for climate and for what
-is playing (an off TV is one line), and each column's height is shared out
-among its cards, so a long list ends in "+N more" instead of pushing the
-others off the band.
+is playing (an off TV is one line). The pane never scrolls: each column's
+height is shared out among its cards, so a long list ends in "+N more"
+instead of pushing the others off the band, and the space a cut list leaves
+unused goes to the cuts that show the most more rows.
 """
 
 import html
+import itertools
 
 from .style import AMBER, BLUE, allot, clock, degrees, page, whole
 from .weather import CONDITIONS, pick
@@ -124,6 +127,7 @@ def summarize(states, hide=(), lights=None, blocks=None):
     hide, named_lights, blocks = set(hide), dict(lights or {}), dict(blocks or {})
     groups = {"alarm": [], "people": [], "climate": [], "openings": [], "locks": [], "water": [],
               "motion": [], "lights": [], "playing": [], "blocks": [], "weather": _weather(states)}
+    idle_tvs = {}   # (label, tone) -> names of the TVs that are off, in standby or offline
     lights = [s for s in states if s["entity_id"].startswith("light.")]
     members = {m for s in lights if _is_group(s) for m in s["attributes"]["entity_id"] if isinstance(m, str)}
     for s in states:
@@ -157,7 +161,7 @@ def summarize(states, hide=(), lights=None, blocks=None):
             groups["lights"].append((name,) + _light(attrs))
         elif domain == "media_player" and cls == "tv":
             if state in TV_OFF or state in OFFLINE:
-                groups["playing"].append((name,) + _label(TV_OFF, state))
+                idle_tvs.setdefault(_label(TV_OFF, state), []).append(name)
             else:
                 groups["playing"].append(_playing(name, state, attrs))
         elif domain == "media_player" and state in PLAYING and _leads(eid, attrs):
@@ -166,6 +170,9 @@ def summarize(states, hide=(), lights=None, blocks=None):
             groups["locks"].append((name,) + _label(LOCK, state))
         elif domain == "binary_sensor" and cls == "moisture":
             groups["water"].append((name,) + _label(WATER, state))
+    # the TVs that are not on share one row per state: "Basement TV, Upstairs TV · Off"
+    for (label, tone), tvs in idle_tvs.items():
+        groups["playing"].append((", ".join(sorted(tvs, key=str.lower)), label, tone))
     for key in ("alarm", "people", "locks", "water", "lights", "blocks"):
         groups[key].sort(key=lambda entry: entry[0].lower())
     # what needs a look first, then by name; offline last
@@ -215,15 +222,39 @@ def _column(cards):
     cards = [c for c in cards if c[1]]
     if not cards:
         return ""
-    space = allot([CARD_CHROME + sum(map(_height, entries)) for _, entries in cards],
-                  COLUMN_H - (len(cards) - 1) * GAP)
-    return "".join(_card(title, entries, px - CARD_CHROME)
-                   for (title, entries), px in zip(cards, space))
+    budget = COLUMN_H - (len(cards) - 1) * GAP
+    space = allot([CARD_CHROME + sum(map(_height, entries)) for _, entries in cards], budget)
+    floor = [len(_fit(entries, px - CARD_CHROME)[0]) for (_, entries), px in zip(cards, space)]
+    keeps = _spend(cards, floor, budget - len(cards) * CARD_CHROME)
+    return "".join(_card(title, entries, keep) for (title, entries), keep in zip(cards, keeps))
 
 
-def _card(title, entries, room):
+def _spend(cards, floor, room):
+    """How many rows each card shows: at least ``floor`` (the even split), and the
+    space the cut cards left unused spent where it shows the most more rows; among
+    equal counts, the arrangement that takes the least room. Never more than ``room``."""
+    lists = [entries for _, entries in cards]
+    best, best_key = floor, None
+    slack = room - sum(_rows_h(e, k) for e, k in zip(lists, floor))
+    ranges = [range(k, min(len(e), k + max(slack, 0) // ROW_H) + 1) for e, k in zip(lists, floor)]
+    for keeps in itertools.product(*ranges):
+        used = sum(_rows_h(e, k) for e, k in zip(lists, keeps))
+        if used > room and keeps != tuple(floor):
+            continue
+        key = (sum(keeps), -used)
+        if best_key is None or key > best_key:
+            best, best_key = list(keeps), key
+    return best
+
+
+def _rows_h(entries, keep):
+    """The height of a card's first ``keep`` rows, and of its "+N more" row when some are left."""
+    return sum(map(_height, entries[:keep])) + (ROW_H if keep < len(entries) else 0)
+
+
+def _card(title, entries, keep):
     e = html.escape
-    shown, extra = _fit(entries, room)
+    shown, extra = entries[:keep], len(entries) - keep
     cells = []
     for entry in shown:
         if isinstance(entry, dict) and "what" in entry:
