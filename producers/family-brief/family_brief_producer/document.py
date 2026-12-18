@@ -1,8 +1,8 @@
 """Fetch the Family Brief document and pick out today and tomorrow.
 
-The document is the same JSON the Family Brief routine stores on its
-dashboard page (schema 1). The routine also drops it in the Drive folder pub
-publishes, so it reaches this producer at
+The document is the JSON the Family Brief job writes each morning (schema 1).
+The job puts it on the claytonia fleet's share and pub publishes it from
+there, so it reaches this producer at
 ``http://pub.lan/family-brief/latest.json`` with no credential. ``file://``
 URLs work too, which is how the fixtures are rendered by hand.
 """
