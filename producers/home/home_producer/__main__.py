@@ -23,6 +23,15 @@ def parse_ts(value):
     return when
 
 
+def named(value):
+    """``ENTITY_ID`` or ``ENTITY_ID=NAME`` → ``(entity id, name)``; no name is ""."""
+    entity, _, name = value.partition("=")
+    entity, name = entity.strip(), name.strip()
+    if "." not in entity or " " in entity:
+        raise argparse.ArgumentTypeError("%r is not an entity id" % entity)
+    return entity, name
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="home_producer",
@@ -48,6 +57,13 @@ def main(argv=None):
                              "so no homework pane)")
     parser.add_argument("--hide", action="append", default=[], metavar="ENTITY_ID",
                         help="leave this entity off the home pane (repeatable)")
+    parser.add_argument("--light", action="append", default=[], type=named,
+                        metavar="ENTITY_ID[=NAME]",
+                        help="a switch that is a light: listed under Lights on while on (repeatable)")
+    parser.add_argument("--block", action="append", default=[], type=named,
+                        metavar="ENTITY_ID[=NAME]",
+                        help="a switch that blocks something: the Blocks card shows it Blocked "
+                             "while on, Allowed while off (repeatable)")
     parser.add_argument("--tz", default=DEFAULT_TZ,
                         help="the household's time zone (default %(default)s)")
     parser.add_argument("--interval", type=float, default=60.0,
@@ -67,7 +83,7 @@ def main(argv=None):
                         format="%(levelname)s %(message)s")
     clock = (lambda: args.now) if args.now else None
     producer = Producer(args.webroot, args.token_file, args.ha_url, args.weather, args.hide,
-                        args.tz, clock=clock, shopping_entity=args.shopping,
+                        args.tz, lights=dict(args.light), blocks=dict(args.block), clock=clock, shopping_entity=args.shopping,
                         homework_entity=args.homework)
     while True:
         failed = False

@@ -69,7 +69,52 @@ class Summarize(unittest.TestCase):
         playing = self.groups["playing"]
         self.assertEqual([(m["name"], m["label"], m["what"]) for m in playing],
                          [("Kitchen", "Playing", "Here Comes the Sun · The Beatles"),
-                          ("Office", "Paused", "Morning Edition · NPR")])
+                          ("Office", "Paused", "Morning Edition · NPR"),
+                          ("Basement TV", "On", "YouTube")])
+
+    def test_a_tv_counts_while_it_is_on_and_not_in_standby_or_off(self):
+        doc = states()
+        for s in doc:
+            if s["entity_id"] == "media_player.basement_tv":
+                s["state"] = "idle"
+                del s["attributes"]["app_name"]
+            if s["entity_id"] == "media_player.upstairs_tv":
+                s["state"] = "off"
+        playing = home.summarize(doc)["playing"]
+        self.assertIn(("Basement TV", "On", "YouTube"), [(m["name"], m["label"], m["what"]) for m in playing])
+        self.assertNotIn("Upstairs TV", [m["name"] for m in playing])
+        self.assertNotIn("Bedroom", [m["name"] for m in playing])     # an idle speaker is not a TV
+
+    def test_switches_show_only_when_named(self):
+        self.assertEqual(self.groups["blocks"], [])
+        self.assertNotIn("porch", names(self.groups["lights"]))
+
+    def test_a_named_switch_is_a_light_while_on(self):
+        groups = home.summarize(states(), lights={"switch.porch": "Back porch"})
+        self.assertEqual(groups["lights"], [("Back porch", "On", ""), ("Kitchen", "60%", ""),
+                                            ("Outdoor", "On", "")])
+        doc = states()
+        for s in doc:
+            if s["entity_id"] == "switch.porch":
+                s["state"] = "off"
+        self.assertNotIn("Back porch", names(home.summarize(doc, lights={"switch.porch": ""})["lights"]))
+
+    def test_blocks(self):
+        groups = home.summarize(states(), blocks={"switch.block_internet_kids_tvs": "Kids TVs internet",
+                                                  "switch.block_youtube_kids_tvs": "Kids TVs YouTube",
+                                                  "switch.gone": "Never there"})
+        self.assertEqual(groups["blocks"], [("Kids TVs internet", "Allowed", "ok"),
+                                            ("Kids TVs YouTube", "Blocked", "bad")])
+        doc = states()
+        for s in doc:
+            if s["entity_id"] == "switch.block_internet_kids_tvs":
+                s["state"] = "unavailable"
+        unnamed = home.summarize(doc, blocks={"switch.block_internet_kids_tvs": ""})["blocks"]
+        self.assertEqual(unnamed, [("Firewalla block internet for Kids-TVs", "Offline", "faint")])
+
+    def test_hide_beats_a_name(self):
+        groups = home.summarize(states(), hide=["switch.porch"], lights={"switch.porch": "Back porch"})
+        self.assertNotIn("Back porch", names(groups["lights"]))
 
     def test_no_weather_entity_no_weather_in_the_header(self):
         doc = [s for s in states() if not s["entity_id"].startswith("weather.")]
@@ -108,15 +153,17 @@ class Render(unittest.TestCase):
         self.assertIn("Home Assistant · as of 8:40 PM", page)
 
     def test_header_summary(self):
-        self.assertIn('<div class="summary">44° partly cloudy · 2 open · 1 of 3 home</div>', self.render())
+        self.assertIn('<div class="summary">Wednesday, Oct 28 · 44° partly cloudy · 2 open · 1 of 3 home</div>',
+                      self.render())
 
     def test_every_entity_is_on_the_page(self):
         page = self.render()
         for name in ("Cameras", "Alex", "Robin", "Back door lock", "Downstairs", "Attic hatch",
-                     "Hall motion", "Kitchen", "Morning Edition"):
+                     "Hall motion", "Kitchen", "Morning Edition", "Basement TV", "YouTube"):
             self.assertIn(name, page)
-        for absent in ("Kiosk", "Living room shade", "Outdoor temperature", "Dining room", "Basement TV",
-                       "Kitchen pendants", "Family lamp"):
+        for absent in ("Kiosk", "Living room shade", "Outdoor temperature", "Dining room", "Upstairs TV",
+                       "Bedroom", "Kitchen pendants", "Family lamp", "porch", "Coffee maker", "Kids-TVs",
+                       "Blocks"):
             self.assertNotIn(absent, page)
 
     def test_quiet_entries_collapse_into_a_count(self):
@@ -148,6 +195,22 @@ class Render(unittest.TestCase):
         for name in ("Cameras", "House alarm", "All 2 dry", "Alex", "Lock 00"):
             self.assertIn(name, page)
         self.assertEqual(len(re.findall(r">Lock \d\d<", page)), 1)
+
+    def test_the_blocks_card(self):
+        groups = home.summarize(states(), blocks={"switch.block_internet_kids_tvs": "Kids TVs internet",
+                                                  "switch.block_youtube_kids_tvs": "Kids TVs YouTube"})
+        page = self.render(groups)
+        self.assertIn("<h2>Blocks</h2>", page)
+        self.assertIn('<span class="name">Kids TVs YouTube</span><span class="state bad">Blocked</span>', page)
+        self.assertIn('<span class="name">Kids TVs internet</span><span class="state ok">Allowed</span>', page)
+
+    def test_a_cut_list_fits_its_more_row_at_one_line_high(self):
+        three = [{"name": n} for n in "abc"]
+        # two two-line rows (128) and the one-line "+1 more" (38) fit 166, where a
+        # two-line-high "+N more" would have left room for one
+        self.assertEqual(home._fit(three, 166, home.CLIMATE_ROW_H), (three[:2], 1))
+        self.assertEqual(home._fit(three, 192, home.CLIMATE_ROW_H), (three, 0))
+        self.assertEqual(home._fit(three[:1], 10, home.CLIMATE_ROW_H), (three[:1], 0))
 
     def test_an_empty_house(self):
         page = home.render_home(home.summarize([]), Clock()(), TZ)

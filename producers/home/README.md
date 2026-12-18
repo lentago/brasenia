@@ -91,7 +91,11 @@ from the Alexa Devices integration; an empty value turns the pane off), `--homew
 list for the homework pane; default none, so no homework pane),
 `--signal-interval` (how often the remote's homework ticks are read; default
 3 s), `--hide ENTITY_ID`
-(repeatable: keep an entity off the home pane), `--tz` (default
+(repeatable: keep an entity off the home pane), `--light ENTITY_ID[=NAME]`
+(repeatable: a switch that is a light, listed under Lights on while on),
+`--block ENTITY_ID[=NAME]` (repeatable: a switch that blocks something, such
+as a Firewalla rule, shown on a Blocks card as Blocked while on and Allowed
+while off; without a name, the entity's own name is used), `--tz` (default
 `America/New_York`), `--interval` (default 60 s), `--once`, `--now`.
 
 ## How you know it worked
@@ -101,12 +105,14 @@ list for the homework pane; default none, so no homework pane),
   `class: ambient`, `ttl_minutes: 10`, `dwell_s: 60`,
   `author: home-producer@pub`, `origin: operator`.
 - At 1920×1080, `home.html` shows three columns (Alarm, People, Locks and
-  Water; Climate and Now playing; Doors & windows, Motion and Lights on) and a
-  header summary such as "44° partly cloudy · 2 open · 1 of 3 home". Quiet
+  Water; Climate, Now playing and Blocks; Doors & windows, Motion and Lights
+  on) and a header summary such as "Wednesday, Oct 28 · 44° partly cloudy ·
+  2 open · 1 of 3 home". Blocks appears only with `--block`. Quiet
   entries collapse into a count ("5 closed", "All 2 dry"), so the rows that
   need a look stand out; open, unlocked, wet, moving and offline entries keep
   their own rows. Climate rows show an `eco` preset, and Now playing lists one
-  row per speaker group while something plays or is paused. `weather.html` shows the big
+  row per speaker group while something plays or is paused, and a TV (device
+  class `tv`) whenever it is on, with its app. `weather.html` shows the big
   temperature on the left, a temperature line over eight three-hour columns,
   and the coming days. `shopping.html` lists the open items in large type, in
 the list's order, in as many columns (up to three) as the list fills, and a
