@@ -140,10 +140,11 @@ class ProducerTest(unittest.TestCase):
         self.assertIn(">Kids TVs YouTube<", page)
 
     def test_the_cli_reads_named_switches(self):
+        import argparse
         from home_producer.__main__ import named
         self.assertEqual(named("switch.porch=Back porch"), ("switch.porch", "Back porch"))
         self.assertEqual(named("switch.porch"), ("switch.porch", ""))
-        with self.assertRaises(Exception):
+        with self.assertRaises(argparse.ArgumentTypeError):
             named("Back porch")
 
     def bus(self, *parts):

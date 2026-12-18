@@ -117,11 +117,13 @@ read it, and `--hide` keeps named entities off.
 
 Chris asked for every element of the Portrait dashboard on the Home pane.
 Portrait had grown since #166 (epigaea#736, #738), so the pane now also shows
-the date in its header, a TV whenever it is on (with the app it shows), and
+the date in its header, a TV whenever it is on (with the title and artist of
+what it plays, as Portrait shows them, else its app), and
 the switches the household names: `--light` counts a switch as a light (the
 back porch), and `--block` puts a switch on a Blocks card, Blocked or Allowed
 (the Firewalla rules on the kids' TVs). A switch has no device class that
 says what it means, so these two are named, like `--hide`, rather than picked
 by domain. The pane is still read-only and reads only `GET /api/states`; the
 Kids TVs controls stay on Portrait. Anyone on the LAN can now also read
-whether the kids' TVs are blocked and which app a TV is showing.
+whether the kids' TVs are blocked and what a TV is showing: the title of the
+show when the TV reports one, else the app.
