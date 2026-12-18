@@ -199,12 +199,12 @@ class Render(unittest.TestCase):
         self.assertRegex(page, r'<div class="row more">\+\d+ more</div>')
         self.assertNotIn("Door 29", page)
         # column a's 514 px is shared evenly once the small cards are whole: Alarm (128 px) and
-        # Water (90 px) stay whole, People and Locks split the rest and end in "+N more", and
-        # the room their cuts leave buys Locks a second row
-        for name in ("Cameras", "House alarm", "All 2 dry", "Alex", "Lock 00", "Lock 01"):
+        # Water (90 px) stay whole, People and Locks split the rest, and the room their cuts
+        # leave shows People whole (its "+2 more" row freed) rather than a second lock
+        for name in ("Cameras", "House alarm", "All 2 dry", "Alex", "Robin", "Sam", "Lock 00"):
             self.assertIn(name, page)
-        self.assertEqual(len(re.findall(r">Lock \d\d<", page)), 2)
-        self.assertIn('<div class="row more">+28 more</div>', page)
+        self.assertEqual(len(re.findall(r">Lock \d\d<", page)), 1)
+        self.assertIn('<div class="row more">+29 more</div>', page)
 
     def test_the_blocks_card(self):
         groups = home.summarize(states(), blocks={"switch.block_internet_kids_tvs": "Kids TVs internet",
