@@ -21,15 +21,23 @@ Home Assistant without a list to maintain:
   is skipped, so a room is one line and not one per bulb; a light in no group
   counts on its own.
 * **Now playing**: the ``media_player`` entities that are playing or paused,
-  one line per group (a Sonos group's followers are skipped).
+  one line per group (a Sonos group's followers are skipped), and a TV
+  (device class ``tv``) whenever it is on, with the app it shows.
 
-The header carries a one-line weather summary from the first ``weather``
-entity; the weather pane has the detail.
+The header leads with the date and a one-line weather summary from the first
+``weather`` entity; the weather pane has the detail.
+
+A switch has no device class that says what it means, so the household names
+the ones it wants: ``lights`` maps switch entity ids to names and counts them
+under Lights on while on (a porch light on a switch), and ``blocks`` maps them
+to names for a **Blocks** card, Blocked while on and Allowed while off (a
+Firewalla rule that blocks the kids' TVs). A name may be empty: the entity's
+own name is used.
 
 ``hide`` drops entity ids the household doesn't want on the wall.
 ``render_home`` lays them out in three columns: Alarm, People, Locks and
-Water; Climate (two-line rows) and Now playing; Doors & windows, Motion and
-Lights. Rows are fixed-height
+Water; Climate (two-line rows), Now playing and Blocks; Doors & windows,
+Motion and Lights. Rows are fixed-height
 slots and each column's height is shared out among its cards, so a long list
 ends in "+N more" instead of pushing the others off the band.
 """
@@ -48,6 +56,8 @@ OPENING_COVERS = ("garage", "door", "gate", "window")
 OFFLINE = ("unavailable", "unknown")
 MOTION = {"on": ("Motion", "warn"), "off": ("Clear", "muted")}
 PLAYING = {"playing": ("Playing", "ok"), "paused": ("Paused", "muted"), "buffering": ("Buffering", "muted")}
+TV_OFF = ("off", "standby") + OFFLINE
+BLOCK = {"on": ("Blocked", "bad"), "off": ("Allowed", "ok")}
 
 ALARM = {
     "disarmed": ("Disarmed", "muted"), "armed_home": ("Armed home", "ok"),
@@ -101,15 +111,17 @@ CSS = """
 """ % {"heat": AMBER, "cool": BLUE, "blue": BLUE}
 
 
-def summarize(states, hide=()):
+def summarize(states, hide=(), lights=None, blocks=None):
     """Home Assistant's state list → ``{group: [entry, ...]}`` for the pane.
 
-    Entries are ``(name, label, tone)``, except climate, which is a dict.
-    Unknown or unavailable entities read "Offline".
+    Entries are ``(name, label, tone)``, except climate and now playing, which
+    are dicts. Unknown or unavailable entities read "Offline". ``lights`` and
+    ``blocks`` map switch entity ids to the names to show ("" for the
+    entity's own name).
     """
-    hide = set(hide)
+    hide, named_lights, blocks = set(hide), dict(lights or {}), dict(blocks or {})
     groups = {"alarm": [], "people": [], "climate": [], "openings": [], "locks": [], "water": [],
-              "motion": [], "lights": [], "playing": [], "weather": _weather(states)}
+              "motion": [], "lights": [], "playing": [], "blocks": [], "weather": _weather(states)}
     lights = [s for s in states if s["entity_id"].startswith("light.")]
     members = {m for s in lights if _is_group(s) for m in s["attributes"]["entity_id"] if isinstance(m, str)}
     for s in states:
@@ -121,7 +133,12 @@ def summarize(states, hide=()):
         state = s.get("state") if isinstance(s.get("state"), str) else "unknown"
         name = _name(attrs, eid)
         cls = attrs.get("device_class")
-        if domain == "alarm_control_panel":
+        if eid in blocks:
+            groups["blocks"].append((blocks[eid] or name,) + _label(BLOCK, state))
+        elif eid in named_lights:
+            if state == "on":
+                groups["lights"].append((named_lights[eid] or name, "On", ""))
+        elif domain == "alarm_control_panel":
             groups["alarm"].append((name,) + _label(ALARM, state))
         elif domain == "person":
             if state == "unknown":
@@ -136,19 +153,23 @@ def summarize(states, hide=()):
             groups["motion"].append((name,) + _label(MOTION, state))
         elif domain == "light" and state == "on" and (_is_group(s) or eid not in members):
             groups["lights"].append((name,) + _light(attrs))
+        elif domain == "media_player" and cls == "tv" and state not in TV_OFF:
+            groups["playing"].append(_playing(name, state, attrs))
         elif domain == "media_player" and state in PLAYING and _leads(eid, attrs):
             groups["playing"].append(_playing(name, state, attrs))
         elif domain == "lock":
             groups["locks"].append((name,) + _label(LOCK, state))
         elif domain == "binary_sensor" and cls == "moisture":
             groups["water"].append((name,) + _label(WATER, state))
-    for key in ("alarm", "people", "locks", "water", "lights"):
+    for key in ("alarm", "people", "locks", "water", "lights", "blocks"):
         groups[key].sort(key=lambda entry: entry[0].lower())
     # what needs a look first, then by name; offline last
     groups["openings"].sort(key=lambda entry: (_urgency(entry[2]), entry[0].lower()))
     groups["motion"].sort(key=lambda entry: (_urgency(entry[2]), entry[0].lower()))
     groups["climate"].sort(key=lambda c: c["name"].lower())
-    groups["playing"].sort(key=lambda m: (m["state"] != "playing", m["name"].lower()))
+    # playing (or about to), then paused, then a TV that is merely on
+    groups["playing"].sort(key=lambda m: ({"playing": 0, "buffering": 0, "paused": 1}.get(m["state"], 2),
+                                          m["name"].lower()))
     return groups
 
 
@@ -158,7 +179,8 @@ def render_home(groups, now, tz):
                       ("Locks", _collapse(groups["locks"], "locked"), ROW_H),
                       ("Water", _collapse(groups["water"], "dry"), ROW_H)]),
                ("b", [("Climate", groups["climate"], CLIMATE_ROW_H),
-                      ("Now playing", groups["playing"], CLIMATE_ROW_H)]),
+                      ("Now playing", groups["playing"], CLIMATE_ROW_H),
+                      ("Blocks", groups["blocks"], ROW_H)]),
                ("c", [("Doors & windows", _collapse(groups["openings"], "closed"), ROW_H),
                       ("Motion", _collapse(groups["motion"], "clear"), ROW_H),
                       ("Lights on", groups["lights"], ROW_H)]))
@@ -167,7 +189,7 @@ def render_home(groups, now, tz):
     if not any(v for k, v in groups.items() if k != "weather"):
         body = '<div class="cols"><div class="card none" style="flex:1">Home Assistant lists nothing ' \
                'for this pane yet.</div></div>'
-    return page("Home", BAND, BAND_TEXT, CSS, "Home", _summary(groups), body,
+    return page("Home", BAND, BAND_TEXT, CSS, "Home", _summary(groups, now, tz), body,
                 "Home Assistant · as of %s" % clock(now, tz))
 
 
@@ -191,13 +213,13 @@ def _column(cards):
         return ""
     space = allot([CARD_CHROME + len(entries) * row_h for _, entries, row_h in cards],
                   COLUMN_H - (len(cards) - 1) * GAP)
-    return "".join(_card(title, entries, max((px - CARD_CHROME) // row_h, 1))
+    return "".join(_card(title, entries, px - CARD_CHROME, row_h)
                    for (title, entries, row_h), px in zip(cards, space))
 
 
-def _card(title, entries, slots):
+def _card(title, entries, room, row_h):
     e = html.escape
-    shown, extra = _fit(entries, slots)
+    shown, extra = _fit(entries, room, row_h)
     cells = []
     for entry in shown:
         if isinstance(entry, dict) and "what" in entry:
@@ -213,11 +235,12 @@ def _card(title, entries, slots):
     return '<div class="card"><h2>%s</h2>%s</div>' % (e(title), "".join(cells))
 
 
-def _fit(entries, slots):
-    """``(shown, extra)``: all of them when they fit, else ``slots - 1`` and a "+N more"."""
-    if len(entries) <= slots:
+def _fit(entries, room, row_h):
+    """``(shown, extra)``: all of them when they fit in ``room`` (one always does), else as
+    many as fit above a "+N more" row, which is one line high whatever the card's rows are."""
+    if len(entries) * row_h <= max(room, row_h):
         return entries, 0
-    keep = max(slots - 1, 0)
+    keep = max((room - ROW_H) // row_h, 0)
     return entries[:keep], len(entries) - keep
 
 
@@ -231,8 +254,8 @@ def _climate_row(c):
             '<span class="how">%s</span></div>' % (e(c["name"]), e(c["current"]), how))
 
 
-def _summary(groups):
-    parts = []
+def _summary(groups, now, tz):
+    parts = [now.astimezone(tz).strftime("%A, %b %-d")]
     if groups["weather"]:
         parts.append(html.escape(groups["weather"]))
     opened = sum(1 for _, _, tone in groups["openings"] if tone == "warn")
@@ -326,12 +349,17 @@ def _leads(entity_id, attrs):
 
 
 def _playing(name, state, attrs):
+    """A playing speaker group or a TV that is on: its name, state and what it shows.
+
+    What it shows is the title and artist, else the app (a TV's), else the source.
+    """
     title, artist = attrs.get("media_title"), attrs.get("media_artist")
     what = " · ".join(x.strip() for x in (title, artist) if isinstance(x, str) and x.strip())
-    if not what:
-        source = attrs.get("source")
-        what = source.strip() if isinstance(source, str) and source.strip() else ""
-    label, tone = PLAYING[state]
+    for fallback in ("app_name", "source"):
+        value = attrs.get(fallback)
+        if not what and isinstance(value, str) and value.strip():
+            what = value.strip()
+    label, tone = PLAYING.get(state, ("On", "muted"))
     return {"name": name, "state": state, "label": label, "tone": tone, "what": what or "–"}
 
 

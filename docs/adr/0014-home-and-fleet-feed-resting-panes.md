@@ -112,3 +112,16 @@ asked for it, using the Portrait dashboard's Home view as the model, and
 accepted that now playing is visible on the wall. It is still read-only, from
 `GET /api/states`, and the Consequences above still hold: anyone on the LAN can
 read it, and `--hide` keeps named entities off.
+
+## Amendment: the rest of the Portrait dashboard (2026-12-17, #171)
+
+Chris asked for every element of the Portrait dashboard on the Home pane.
+Portrait had grown since #166 (epigaea#736, #738), so the pane now also shows
+the date in its header, a TV whenever it is on (with the app it shows), and
+the switches the household names: `--light` counts a switch as a light (the
+back porch), and `--block` puts a switch on a Blocks card, Blocked or Allowed
+(the Firewalla rules on the kids' TVs). A switch has no device class that
+says what it means, so these two are named, like `--hide`, rather than picked
+by domain. The pane is still read-only and reads only `GET /api/states`; the
+Kids TVs controls stay on Portrait. Anyone on the LAN can now also read
+whether the kids' TVs are blocked and which app a TV is showing.

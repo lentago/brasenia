@@ -131,6 +131,21 @@ class ProducerTest(unittest.TestCase):
         self.make(hide=["person.alex"]).cycle()
         self.assertNotIn("Alex", self.pane("home", "pane.html"))
 
+    def test_named_switches_reach_the_pane(self):
+        self.seed_token()
+        self.make(lights={"switch.porch": "Back porch"},
+                  blocks={"switch.block_youtube_kids_tvs": "Kids TVs YouTube"}).cycle()
+        page = self.pane("home", "pane.html")
+        self.assertIn(">Back porch<", page)
+        self.assertIn(">Kids TVs YouTube<", page)
+
+    def test_the_cli_reads_named_switches(self):
+        from home_producer.__main__ import named
+        self.assertEqual(named("switch.porch=Back porch"), ("switch.porch", "Back porch"))
+        self.assertEqual(named("switch.porch"), ("switch.porch", ""))
+        with self.assertRaises(Exception):
+            named("Back porch")
+
     def bus(self, *parts):
         return os.path.join(self.webroot, "viewport", *parts)
 

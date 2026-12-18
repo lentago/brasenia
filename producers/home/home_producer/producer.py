@@ -106,7 +106,7 @@ def remove_pane(bus, pane_dir):
 
 class Producer:
     def __init__(self, webroot, token_file, ha_url=DEFAULT_URL, weather_entity=None, hide=(),
-                 tz=DEFAULT_TZ, transport=urllib_transport, clock=None,
+                 tz=DEFAULT_TZ, lights=None, blocks=None, transport=urllib_transport, clock=None,
                  shopping_entity=shopping.DEFAULT_ENTITY, homework_entity=homework.DEFAULT_ENTITY):
         self.bus = os.path.join(webroot, "viewport")
         self.panes_dir = os.path.join(self.bus, "panes")
@@ -116,6 +116,8 @@ class Producer:
         self.shopping_entity = shopping_entity
         self.homework_entity = homework_entity
         self.hide = frozenset(hide)
+        self.lights = dict(lights or {})
+        self.blocks = dict(blocks or {})
         self.tz = ZoneInfo(tz)
         self.transport = transport
         self.clock = clock or (lambda: datetime.now(timezone.utc))
@@ -140,7 +142,8 @@ class Producer:
         except HAError as err:
             log.info("home assistant %s; leaving the panes to their TTL", err)
             return
-        self._write(HOME_ID, home.TITLE, home.render_home(home.summarize(states, self.hide), now, self.tz), now)
+        self._write(HOME_ID, home.TITLE, home.render_home(home.summarize(states, self.hide, self.lights, self.blocks),
+                                                     now, self.tz), now)
         self._shopping(client, states, now)
         self._homework(client, states, now)
         entity = weather.pick(states, self.weather_entity)

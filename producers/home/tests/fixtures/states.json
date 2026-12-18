@@ -321,9 +321,32 @@
  },
  {
   "entity_id": "media_player.basement_tv",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Basement TV",
+   "device_class": "tv",
+   "app_name": "YouTube",
+   "source": "YouTube"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "media_player.upstairs_tv",
+  "state": "standby",
+  "attributes": {
+   "friendly_name": "Upstairs TV",
+   "device_class": "tv"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "media_player.bedroom",
   "state": "idle",
   "attributes": {
-   "friendly_name": "Basement TV"
+   "friendly_name": "Bedroom",
+   "device_class": "speaker"
   },
   "last_changed": "2026-10-28T20:00:00+00:00",
   "last_updated": "2026-10-28T20:00:00+00:00"
@@ -412,6 +435,42 @@
    "entity_id": [
     "light.porch"
    ]
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "switch.porch",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "porch"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "switch.block_internet_kids_tvs",
+  "state": "off",
+  "attributes": {
+   "friendly_name": "Firewalla block internet for Kids-TVs"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "switch.block_youtube_kids_tvs",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Firewalla block category Youtube for Kids-TVs"
+  },
+  "last_changed": "2026-10-28T20:00:00+00:00",
+  "last_updated": "2026-10-28T20:00:00+00:00"
+ },
+ {
+  "entity_id": "switch.coffee_maker",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Coffee maker"
   },
   "last_changed": "2026-10-28T20:00:00+00:00",
   "last_updated": "2026-10-28T20:00:00+00:00"
