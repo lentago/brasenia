@@ -39,8 +39,9 @@ own name is used.
 ``render_home`` lays them out in three columns: Alarm, People, Locks and
 Water; Climate (two-line rows), Now playing and Blocks; Doors & windows,
 Motion and Lights. Rows are one line high, or two for climate and for what
-is playing (an off TV is one line), and each column's height is shared out among its cards, so a long
-list ends in "+N more" instead of pushing the others off the band.
+is playing (an off TV is one line), and each column's height is shared out
+among its cards, so a long list ends in "+N more" instead of pushing the
+others off the band.
 """
 
 import html
