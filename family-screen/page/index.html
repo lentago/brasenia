@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src 'self'">
+<title>Family brief</title>
+<link rel="stylesheet" href="rotate.css">
+</head>
+<body>
+<!--
+  The family screen (family-screen/README.md). Two of Brasenia's family panes, served by pub, take turns on this screen: today and
+  tomorrow, then this week. Each pane is a whole 1920x1080 page, shown in a
+  sandboxed frame with no scripts. The clock sits in the corner the pane
+  contract keeps clear for it.
+-->
+<div id="stage">
+  <iframe id="a" class="pane" sandbox="" title="Family brief" aria-hidden="true"></iframe>
+  <iframe id="b" class="pane" sandbox="" title="Family brief" aria-hidden="true"></iframe>
+  <div id="empty" class="empty" hidden>
+    <div class="empty-title">No family brief right now</div>
+    <div id="empty-why" class="empty-why"></div>
+  </div>
+  <div id="corner" class="corner">
+    <span id="dots" class="dots"></span>
+    <span id="clock" class="clock"></span>
+  </div>
+</div>
+<script src="rotate.js"></script>
+</body>
+</html>

@@ -92,6 +92,11 @@ change goes.
   uri, Label text); the debug console is `nc 192.168.139.21 8085`; the dev web
   server's `plugin_inspect` (`mysubmit=Screenshot`) captures the UI plane (not
   the video).
+- **The family screen is not the wall.** `family-screen/` is a Raspberry Pi that
+  always shows the two family panes and ignores the compositor
+  ([ADR-0026](docs/adr/0026-a-pi-shows-the-family-panes.md)). Nothing applies on
+  merge: `family-screen/deploy.sh` does, by hand. The kiosk under it is kalmia's,
+  pinned in `kalmia.pin`; don't copy its scripts here.
 - **Pane contract** (Phase 2+): panes are self-contained HTML, one 1280×720
   band ([ADR-0020](docs/adr/0020-only-the-rubric-and-the-remote-change-the-wall.md):
   no multi-band panes), dark background, ≥20 px text, bottom-right

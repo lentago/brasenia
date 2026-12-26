@@ -1,0 +1,7 @@
+---
+# The Pi's Wi-Fi lease. Its SSH user is the one set when the card was made.
+family_screen:
+  hosts:
+    family-screen:
+      ansible_host: 192.168.139.193
+      ansible_ssh_common_args: "-o HostKeyAlias=family-screen"

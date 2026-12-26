@@ -98,6 +98,9 @@ is governed, not in a pipeline. Each row links to the evidence in this checkout.
 - [`docs/claiming-the-display.md`](docs/claiming-the-display.md) — the
   governance page: what deserves the wall, the classes, the two rules, and
   how to use `pane`.
+- [`family-screen/`](family-screen/) — a Raspberry Pi that takes turns between
+  the two family panes, on kalmia's kiosk role
+  ([ADR-0026](docs/adr/0026-a-pi-shows-the-family-panes.md)).
 - `scripts/deploy-roku.sh` — zip + sideload via the Roku dev installer
   (digest auth; credentials via environment, never committed).
 

@@ -1,0 +1,87 @@
+---
+# The family screen: a Raspberry Pi that takes turns between the two family
+# panes (family-screen/README.md). The kiosk itself is kalmia's pi_kiosk role,
+# at the commit in kalmia.pin. Run it with family-screen/deploy.sh.
+- name: Family screen
+  hosts: family_screen
+  become: true
+  gather_facts: true
+  vars:
+    dwell_s: 30 # seconds per pane
+    offline: "{{ ansible_is_chroot | default(false) | bool }}" # a card image, not a running Pi
+  handlers:
+    - name: Restart the page's server
+      ansible.builtin.systemd_service:
+        name: family-screen
+        state: restarted
+        daemon_reload: true
+      when: not (offline | bool)
+  tasks:
+    - name: Install the page's server
+      ansible.builtin.apt:
+        name: caddy
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Turn off the packaged Caddy service (ours is family-screen)
+      ansible.builtin.systemd_service:
+        name: caddy
+        enabled: false
+        state: stopped
+
+    - name: Create /etc/family-screen
+      ansible.builtin.file:
+        path: /etc/family-screen
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the page
+      ansible.builtin.copy:
+        src: page/
+        dest: /usr/share/family-screen/
+        owner: root
+        group: root
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: Install the server's config
+      ansible.builtin.copy:
+        src: family-screen.Caddyfile
+        dest: /etc/family-screen/Caddyfile
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart the page's server
+
+    - name: Install the server's unit
+      ansible.builtin.copy:
+        src: family-screen.service
+        dest: /etc/systemd/system/family-screen.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart the page's server
+
+    - name: Enable and start the server
+      ansible.builtin.systemd_service:
+        name: family-screen
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Boot to the page
+      ansible.builtin.include_role:
+        name: pi_kiosk
+      vars:
+        pi_kiosk_url: "http://127.0.0.1:8089/?dwell={{ dwell_s }}"
+        pi_kiosk_after: [family-screen.service]
+        pi_kiosk_timezone: America/New_York
+
+    - name: Turn on the read-only root, last
+      ansible.builtin.include_role:
+        name: pi_kiosk
+        tasks_from: overlay
+      when: read_only_root | default(true) | bool
