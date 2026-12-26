@@ -1,8 +1,12 @@
 # ADR-0026: A Raspberry Pi shows the family panes, outside the compositor
 
 **Status:** Accepted (2026-12-26; #179). Amends
-[ADR-0010](0010-roku-is-the-client-platform.md): Roku is still the platform for
-the wall, and one screen is not a Roku.
+[ADR-0010](0010-roku-is-the-client-platform.md) (Roku is still the platform for
+the wall, and one screen is not a Roku),
+[ADR-0005](0005-product-runtime-split-with-kalmia.md) (this client's own server
+and play live here) and
+[ADR-0020](0020-only-the-rubric-and-the-remote-change-the-wall.md) (its rule
+covers the wall, and this screen is not the wall).
 
 ## Context
 
@@ -20,15 +24,16 @@ which leaves only the page, its server and a short play to own.
 ## Decision
 
 - **The family screen is a brasenia client and lives in `family-screen/`**: its
-  page, its local server and its play. The kiosk under it stays in kalmia and is
-  pinned to a commit, which keeps the split in
-  [ADR-0005](0005-product-runtime-split-with-kalmia.md): no runtime script is
-  copied here.
+  page, its local server and its play. That is an exception to ADR-0005, which
+  puts every unit in kalmia. It is a narrow one: the server exists only to serve
+  this page and changes when the page does, and kalmia's own rule is that a
+  kiosk's page and server stay with the product. The kiosk under it stays in
+  kalmia, pinned to a commit, and none of its scripts are copied here. LXC 118's
+  runtime is unaffected.
 - **It reads the bus and never the pointer.** It shows two named panes, and the
-  compositor's choice does not reach it. That does not weaken
-  [ADR-0020](0020-only-the-rubric-and-the-remote-change-the-wall.md), which
-  governs the wall: this screen takes nothing from the wall and gives it
-  nothing.
+  compositor's choice does not reach it. So "the compositor is the only writer
+  to the screen" now means the wall: this screen takes nothing from the wall and
+  gives it nothing.
 - **It turns between two panes on a timer.** ADR-0020 ended that on the wall,
   where a change should mean something happened. This screen has one subject, and
   a person standing at it can wait 30 seconds.

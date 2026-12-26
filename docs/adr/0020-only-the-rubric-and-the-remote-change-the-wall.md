@@ -20,6 +20,8 @@ rewriting the manifest, so a TTL that lapses just before its renewal, or a
 manifest caught mid-write, can drop a pane for one tick. Forgetting at once
 would make it arrive again and change its place in its rung, a reorder no
 rubric decision made, which this ADR's principle forbids.
+Amended by [ADR-0026](0026-a-pi-shows-the-family-panes.md): the family screen is
+not the wall, and turns between two panes on a timer.
 
 ## Context
 

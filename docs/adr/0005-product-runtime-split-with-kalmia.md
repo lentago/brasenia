@@ -1,6 +1,8 @@
 # ADR-0005: Product/runtime split with kalmia, enforced in both directions
 
 **Status:** Accepted (2026-07-20; reconstructed 2026-08-13)
+Amended by [ADR-0026](0026-a-pi-shows-the-family-panes.md): the family
+screen's own server and play live here.
 
 ## Context
 

@@ -54,7 +54,7 @@ Three nouns:
 - **Rubric** — the precedence policy: which pane class outranks which, and
   how staleness decays a pane's claim. Deterministic, versioned in the repo —
   not vibes.
-- **Compositor** — the only writer to the screen. Collects live panes,
+- **Compositor** — the only writer to the wall. Collects live panes,
   applies the rubric, renders the winner into the stream. Falls back to the
   briefing; falls back from *that* to a status card if even the briefing is
   missing.
@@ -104,8 +104,8 @@ shoot→slice→encode→HLS chain is the *Roku client's adapter*, not the produ
 A Chromecast web receiver was a second client
 ([ADR-0006](adr/0006-cast-web-receiver-second-client.md)) until it was retired
 on 2026-10-28. Roku is now the client platform
-([ADR-0010](adr/0010-roku-is-the-client-platform.md)): every screen is a Roku
-running this repo's dev channel, and Home Assistant, which speaks Roku's
+([ADR-0010](adr/0010-roku-is-the-client-platform.md)): every wall screen is a
+Roku running this repo's dev channel, and Home Assistant, which speaks Roku's
 ECP, is where Roku-side automation such as powering a screen or relaunching
 the channel will go.
 
@@ -113,8 +113,12 @@ the channel will go.
 retired. The Roku/HLS adapter now serves a 4K Roku in the office instead,
 streaming HEVC at 3840×2160 from ffmpeg-written HLS
 ([ADR-0009](adr/0009-office-roku-4k-hevc-over-ffmpeg-hls.md)). With the
-Chromecast offline the same day, that Roku is the viewport's only screen. It
+Chromecast offline the same day, that Roku was then the viewport's only screen. It
 follows the pointer (#59). It is LAN-self-contained.
+
+**The family screen is not part of the wall.** It is a Raspberry Pi that always
+shows the two family panes in turn, reads them from the bus itself and never
+follows the pointer ([ADR-0026](adr/0026-a-pi-shows-the-family-panes.md)).
 
 ### Degraded mode: internet outage
 
