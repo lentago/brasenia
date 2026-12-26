@@ -1,0 +1,25 @@
+# The family screen's own server (family-screen/README.md). Chromium opens
+# http://127.0.0.1:8089/: the page, and /viewport/ passed through to pub, where
+# the family-brief producer writes its panes. One origin, so the page can read
+# the panes without CORS. It answers when pub is down, so the browser never
+# shows an error page.
+{
+	admin off
+	auto_https off
+}
+
+http://127.0.0.1:8089 {
+	bind 127.0.0.1
+
+	handle /viewport/* {
+		reverse_proxy {$PUB_ORIGIN} {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle {
+		root * /usr/share/family-screen
+		header Cache-Control "no-cache"
+		file_server
+	}
+}

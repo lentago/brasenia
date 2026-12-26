@@ -1,6 +1,7 @@
 # ADR-0010: Roku is the client platform; the Cast client is retired
 
-**Status:** Accepted (2026-10-28; #61)
+**Status:** Accepted (2026-10-28; #61). Amended by
+[ADR-0026](0026-a-pi-shows-the-family-panes.md): one screen is a Raspberry Pi.
 
 ## Context
 

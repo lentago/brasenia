@@ -27,7 +27,8 @@ change goes.
   units, container shape) belong in `kalmia`
   (`roles/brasenia/`, `terraform/containers.tf`), which CI-applies on merge.
   Changes to the *concept, Roku app, or future compositor design* belong here.
-  Don't fork the runtime scripts into this repo.
+  Don't fork the runtime scripts into this repo. One exception (ADR-0026):
+  the family screen's own server and play are here, in `family-screen/`.
 - **Bump `build_version`** in `roku-app/manifest` on every sideload-worthy
   change.
 - **The home-screen poster is generated, not drawn here.**
@@ -55,7 +56,7 @@ change goes.
   `set -a; . ~/.config/brasenia/roku-dev.env; set +a` and never print it. Each
   Roku must be in dev mode and powered on, with ECP network access set to
   Default; "Limited" refuses `query/apps` and `query/media-player`.
-- **The stream is 4K HEVC only, and every screen is a 4K Roku.** A Roku that
+- **The stream is 4K HEVC only, and every wall screen is a 4K Roku.** A Roku that
   can't decode it installs the channel, but the player fails with
   `reader pick stream error:bad:invalid or corrupt playlist` and the retry
   handler keeps retrying. The play room's 720p TCL 32S327 failed this way on
@@ -92,6 +93,11 @@ change goes.
   uri, Label text); the debug console is `nc 192.168.139.21 8085`; the dev web
   server's `plugin_inspect` (`mysubmit=Screenshot`) captures the UI plane (not
   the video).
+- **The family screen is not the wall.** `family-screen/` is a Raspberry Pi that
+  always shows the two family panes and ignores the compositor
+  ([ADR-0026](docs/adr/0026-a-pi-shows-the-family-panes.md)). Nothing applies on
+  merge: `family-screen/deploy.sh` does, by hand. The kiosk under it is kalmia's,
+  pinned in `kalmia.pin`; don't copy its scripts here.
 - **Pane contract** (Phase 2+): panes are self-contained HTML, one 1280×720
   band ([ADR-0020](docs/adr/0020-only-the-rubric-and-the-remote-change-the-wall.md):
   no multi-band panes), dark background, ≥20 px text, bottom-right
