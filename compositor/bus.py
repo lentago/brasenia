@@ -1,9 +1,8 @@
 """The filesystem half: scan the pane bus, persist state, publish the pointer.
 
 The compositor writes only its own files (``current.json``, ``status.html``,
-``rubric.html``, ``rubric.json``, ``configure.html``, ``lineup.json`` and
-``state/``), each with
-write-then-rename. Pane directories and the configurator's signal log
+``rubric.html``, ``rubric.json``, ``configure.html``, ``index.html``,
+``lineup.json`` and ``state/``), each with write-then-rename. Pane directories and the configurator's signal log
 (``signals/rubric.jsonl``, ADR-0011) are read, never modified or deleted.
 """
 
@@ -14,7 +13,7 @@ import os
 import time
 from datetime import datetime, timezone
 
-from . import board, configure, rubric, settings
+from . import board, configure, gallery, rubric, settings
 
 STATE_FILE = "compositor.json"
 BOARD_MAX_AGE_S = 60   # rewrite an unchanged board this often, so its clock stays honest
@@ -41,6 +40,7 @@ def paths(webroot):
         "board": os.path.join(viewport, "rubric.html"),
         "settings": os.path.join(viewport, "rubric.json"),
         "configure": os.path.join(viewport, "configure.html"),
+        "gallery": os.path.join(viewport, "index.html"),
         "lineup": os.path.join(viewport, "lineup.json"),
         "signals": os.path.join(webroot, "signals", "rubric.jsonl"),
         "briefing": os.path.join(viewport, "briefing", "pane.html"),
@@ -95,6 +95,24 @@ def page_rev(path):
     else:
         _REV_CACHE.pop(path, None)
     return rev
+
+
+# path -> (rev, canvas): what a page declares changes only when the page does.
+_CANVAS_CACHE = {}
+
+
+def page_canvas(path, rev):
+    """The canvas a page is laid out at, as ``(width, height)`` (ADR-0019)."""
+    cached = _CANVAS_CACHE.get(path)
+    if rev and cached and cached[0] == rev:
+        return cached[1]
+    try:
+        with open(path, "rb") as f:
+            canvas = gallery.canvas_of(f.read(4096).decode("utf-8", "replace"))
+    except OSError:
+        return gallery.DEFAULT_CANVAS
+    _CANVAS_CACHE[path] = (rev, canvas)
+    return canvas
 
 
 def scan(panes_dir):
@@ -246,6 +264,9 @@ def tick(webroot, url_base, state, now, log=print, tz=None, link_panes=False):
              for r in rows if r["status"] in ("showing", "outranked", "hidden")]
     page, key = configure.render(eff, overrides, url_base, resting, link_panes, panes)
     _write_if_changed(p["configure"], page, key, configure.key_of)
+    page, key = gallery.render(rows, brief,
+                               lambda name, rev: page_canvas(os.path.join(p["viewport"], name), rev))
+    _write_if_changed(p["gallery"], page, key, gallery.key_of)
     view = {"effective": eff, "overrides": overrides, "history": history,
             "brief_ok": brief_ok, "brief_why": brief_why, "link_panes": link_panes}
     write_board(p["board"], pointer, rows, brief, now, url_base, tz, view)

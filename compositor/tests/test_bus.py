@@ -231,6 +231,22 @@ class Bus(unittest.TestCase):
         with open(self.p["configure"], encoding="utf-8") as f:
             self.assertIn('const ENDPOINT = "/api/signals/rubric";', f.read())
 
+    def test_writes_the_gallery_and_rewrites_it_only_on_change(self):
+        self.write_pane("a", self.manifest("ambient", title="A pane"))
+        state = self.tick({})
+        with open(self.p["gallery"], encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('src="panes/a/pane.html?rev=', text)
+        self.assertIn('data-w="1280" data-h="720"', text)
+        before = os.stat(self.p["gallery"]).st_ino
+        state = self.tick(state, 1)
+        self.assertEqual(os.stat(self.p["gallery"]).st_ino, before)
+        with open(os.path.join(self.p["panes"], "a", "pane.html"), "w") as f:
+            f.write('<meta name="brasenia-canvas" content="1920x1080"><p>moved</p>')
+        self.tick(state, 2)
+        with open(self.p["gallery"], encoding="utf-8") as f:
+            self.assertIn('data-w="1920" data-h="1080"', f.read())
+
 
     def lineup(self):
         with open(self.p["lineup"]) as f:
