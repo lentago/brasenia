@@ -97,6 +97,9 @@ generate-page | ./bin/pane claim review-needed --class attention --title "PR #42
 ./bin/pane ls
 ```
 
+To see every pane from a browser, on the wall or not, open
+`http://pub.lan/viewport/`; `http://pub.lan/viewport/#<id>` opens one.
+
 The same answer is a web page: `http://pub.lan/viewport/rubric.html`, which
 the compositor rewrites as it decides. It shows what is on screen, the class
 ladder with each live pane on its rung, the fallbacks, and why every pane on

@@ -89,8 +89,9 @@ def render(pointer, rows, brief, now, url_base="http://pub.lan", tz=None, view=N
         '<header><h1>brasenia viewport</h1>'
         '<p class="sub">What the compositor is showing, and why. '
         'This page refreshes every %d seconds. '
+        '<a href="%s/viewport/">See every pane</a> · '
         '<a href="%s/viewport/configure.html">Change the settings</a></p></header>'
-        % (REFRESH_S, e(url_base)),
+        % (REFRESH_S, e(url_base), e(url_base)),
         "<h2>Showing now</h2>",
         _now_card(pointer, brief, now, tz, view),
         "<h2>The rubric</h2>",

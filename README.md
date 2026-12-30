@@ -69,8 +69,10 @@ is governed, not in a pipeline. Each row links to the evidence in this checkout.
   also writes `viewport/rubric.html`, the rubric board, a page showing what is
   on screen and why (`http://pub.lan/viewport/rubric.html`), and
   `viewport/configure.html`, where the household overrides the rubric's
-  priorities, briefing age limit and default resting pane (ADR-0011). Run
-  as `python3 -m compositor --webroot /srv/www`; tests with
+  priorities, briefing age limit and default resting pane (ADR-0011), and
+  `viewport/index.html`, the gallery: every pane live on one web page
+  (`http://pub.lan/viewport/`). Run as
+  `python3 -m compositor --webroot /srv/www`; tests with
   `python3 -m unittest discover -s tests` from `compositor/`.
 - [`producers/`](producers/) — pane producers for the viewport bus:
   [`producers/focus/`](producers/focus/), which turns fresh session beacons

@@ -92,7 +92,9 @@ Three nouns:
 ```
 
 The bus is plain files on the share every host already mounts — no broker, no
-daemon on the NAS, browsable at `http://pub.lan/viewport/` for free debugging.
+daemon on the NAS. `http://pub.lan/viewport/` is the gallery, every pane live on
+one page for a laptop or a phone; the raw pane files are at
+`http://pub.lan/viewport/panes/`.
 The compositor also writes the rubric board, `http://pub.lan/viewport/rubric.html`:
 the decision, the class ladder with each live pane on its rung, the fallback
 chain (flagging a stale brief), and why each pane is or isn't showing.
@@ -275,11 +277,12 @@ Inside it:
 - `lineup.json`, what a client may step through without changing that decision (below).
 - `briefing/`, the briefing slot the fallback shows (see Rubric v1).
 - `rubric.html`, `configure.html` and `rubric.json`, the rubric board, its configurator and the effective settings (ADR-0011).
+- `index.html`, the gallery: every live pane on one web page, hidden ones included. It reads the bus and changes nothing (ADR-0027).
 - `status.html`, the status card the compositor writes as the fallback of last resort.
 - `state/`, the compositor's state (`compositor.json`): its last decision, and each live pane's arrival for the rank order.
 - `staging/`, scratch space where writers build a pane before it appears and take it apart after it leaves. Nothing reads it (ADR-0022).
 
-A new pane appears whole. The writer builds it in `staging/<id>.new.<random>/`, all its files with `manifest.json` last, and renames that directory to `panes/<id>`. The rename fails when `panes/<id>` already holds files, so of two writers creating the same pane only one succeeds. The other writes nothing and treats the pane as existing. Only the author named in an existing pane's manifest rewrites it, with write-then-rename for every file (`x.partial` → `x`) and `manifest.json` last. A writer relinquishes by renaming its own pane directory into `staging/` and deleting it there, so no one sees it half-deleted ([ADR-0022](adr/0022-a-new-pane-is-renamed-into-the-bus-whole.md), #51). The compositor is the only writer of `current.json`, `lineup.json`, `status.html`, the board files and `state/`.
+A new pane appears whole. The writer builds it in `staging/<id>.new.<random>/`, all its files with `manifest.json` last, and renames that directory to `panes/<id>`. The rename fails when `panes/<id>` already holds files, so of two writers creating the same pane only one succeeds. The other writes nothing and treats the pane as existing. Only the author named in an existing pane's manifest rewrites it, with write-then-rename for every file (`x.partial` → `x`) and `manifest.json` last. A writer relinquishes by renaming its own pane directory into `staging/` and deleting it there, so no one sees it half-deleted ([ADR-0022](adr/0022-a-new-pane-is-renamed-into-the-bus-whole.md), #51). The compositor is the only writer of `current.json`, `lineup.json`, `status.html`, the board files, the gallery and `state/`.
 
 ### manifest.json
 
