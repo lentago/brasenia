@@ -42,3 +42,4 @@ decision was made, not reconstructed.
 | [0024](0024-the-household-can-hide-a-produced-pane.md) | The household can hide a produced pane from the configurator; alerts are never hidden (builds on 0011, 0018) | 2026-12-04 |
 | [0025](0025-the-remote-can-tick-the-homework-checklist.md) | The remote can tick the homework checklist; the home producer makes one narrow write (amends 0012, 0014; proposed) | 2026-12-05 |
 | [0026](0026-a-pi-shows-the-family-panes.md) | A Raspberry Pi shows the family panes in turn, outside the compositor (amends 0005, 0010, 0020) | 2026-12-26 |
+| [0027](0027-a-web-page-shows-every-pane.md) | A web page at `/viewport/` shows every live pane, hidden ones included, and only looks (builds on 0012, 0024) | 2026-12-30 |

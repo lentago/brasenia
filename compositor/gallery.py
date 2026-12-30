@@ -1,4 +1,4 @@
-"""The gallery: viewport/index.html, every pane on the bus as one web page.
+"""The gallery: viewport/index.html, every pane on the bus as one web page (ADR-0027).
 
 A page for people (not a pane), so like the configurator it carries a small
 inline script. ``http://pub.lan/viewport/`` shows each live pane at once, scaled
@@ -101,7 +101,7 @@ function watch(card) {
 }
 
 function openCard() {
-  const id = decodeURIComponent(location.hash.slice(1));
+  const id = location.hash.slice(1);   // ids are plain ASCII, nothing to decode
   let any = false;
   for (const card of grid.children) {
     const on = card.id === id;
@@ -137,7 +137,7 @@ function swap(card, next) {
   f.style.visibility = "hidden";
   f.addEventListener("load", () => {
     f.style.visibility = "";
-    while (stage.firstElementChild !== f) stage.firstElementChild.remove();
+    while (f.previousElementSibling) f.previousElementSibling.remove();
   }, {once: true});
   now.after(f);
   fit(card);

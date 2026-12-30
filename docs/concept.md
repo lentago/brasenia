@@ -277,7 +277,7 @@ Inside it:
 - `lineup.json`, what a client may step through without changing that decision (below).
 - `briefing/`, the briefing slot the fallback shows (see Rubric v1).
 - `rubric.html`, `configure.html` and `rubric.json`, the rubric board, its configurator and the effective settings (ADR-0011).
-- `index.html`, the gallery: every live pane on one web page, hidden ones included. It reads the bus and changes nothing.
+- `index.html`, the gallery: every live pane on one web page, hidden ones included. It reads the bus and changes nothing (ADR-0027).
 - `status.html`, the status card the compositor writes as the fallback of last resort.
 - `state/`, the compositor's state (`compositor.json`): its last decision, and each live pane's arrival for the rank order.
 - `staging/`, scratch space where writers build a pane before it appears and take it apart after it leaves. Nothing reads it (ADR-0022).
